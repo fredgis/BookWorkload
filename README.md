@@ -12,6 +12,10 @@ Start with [Hello World and the Dev Gateway](guide.md#5-the-toolkit-and-the-deve
 
 The [GreenGrid sample](examples/greengrid/README.md) includes the item manifests, a TypeScript editor and a Python API. You can preview the editor's results table locally without a Fabric tenant.
 
+| GreenGrid SaaS | GreenGrid workload in Microsoft Fabric |
+|:---:|:---:|
+| [![GreenGrid scoring service home page](assets/readme/greengrid-saas.png)](assets/readme/greengrid-saas.png) | [![GreenGrid Scorecard showing five sites in a Fabric workspace](assets/greengrid-scorecard.png)](assets/greengrid-scorecard.png) |
+
 ## Publishing a workload
 
 [Build and validate the manifest package](guide.md#131-package-build-schema-checks-and-publishing-validation), then choose between [installation in your own tenant](guide.md#15-make-it-available-in-your-tenant) and [publication to other tenants](guide.md#16-publish-across-tenants-workload-hub-and-microsoft-marketplace).
