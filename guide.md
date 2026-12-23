@@ -98,7 +98,7 @@
 
 Suppose a customer asks you to back up a few OneLake tables every night. You can schedule a notebook for that. Now the customer wants each workspace owner to choose the tables, review the destination and come back a month later to test a restore. What should they open in Fabric?
 
-One answer is a recovery plan. The plan is a custom workspace item with an editor. The notebook still does the copying. [FabricPRA](https://github.com/fredgis/FabricPRA/tree/65d7cf06d07796aa7f699e3ab19a4bddee9d7a3a) uses that arrangement. It gives the operator a place to return to without asking them to edit Spark code.
+One answer is a recovery plan. The plan is a custom workspace item with an editor. The notebook still does the copying. The [FabricPRA example](#63-remote-jobs-lifecycle-events-and-other-capabilities) uses that arrangement. It gives the operator a place to return to without asking them to edit Spark code.
 
 An independent software vendor (ISV) might already run the calculation its customers need. GreenGrid, the fictional vendor in section 9, keeps its scoring algorithm behind an API. Its editor reads selected fields from OneLake and sends them to the service. That choice changes who processes the data and which permissions the customer must grant.
 
@@ -246,6 +246,9 @@ Record a baseline before the pilot:
 | Integration effort per deployment | Which steps a second customer still needs an engineer to perform |
 | Active use after the pilot | Whether operators return for the next run without a guided session |
 | Pilot conversion and support cost | How many pilots become paying customers and how much support each needs |
+| Cost per completed task | The customer's Fabric capacity use, separately billed compute and storage, and the publisher's API bill for the same result |
+
+Count how often the task runs. Opening a recovery plan ten times to inspect it shouldn't start ten backups. Measure the cost of the preview separately from the cost of the copy. Section 14 compares the execution choices.
 
 If customers only need an API connection or a scheduled transformation, these gains may not justify a dedicated workload. Fabric distribution and Microsoft Marketplace can support discovery, evaluation, and acquisition, depending on the publishing and offer model. Microsoft co-sell is a separate commercial process with its own [eligibility requirements](https://learn.microsoft.com/en-us/partner-center/referrals/co-sell-requirements). The publisher still owns customer targeting, pricing, and the work required to convert interest into adoption.
 
@@ -727,7 +730,7 @@ export async function saveForecast(
 
 Set the horizon to seven days, save, close the item and reopen it. Decode `forecast.json` as Base64 and then UTF-8. You should see `horizonDays: 7`, the original format and all unrelated parts. Base64 is a transport encoding. Anyone who can read the part can recover its contents.
 
-This example assumes a single editor. [FabricPRA's save path](https://github.com/fredgis/FabricPRA/blob/65d7cf06d07796aa7f699e3ab19a4bddee9d7a3a/Workload/Frontend/src/clients/FabricGateway.ts#L220-L254) also checks the plan revision before writing and reads it back afterwards. That catches stale edits, but two writers can still race between read and write. Decide how to resolve a conflict before sharing the item.
+This example assumes a single editor. For a shared recovery plan, check the revision before writing and read it back afterwards. That catches stale edits, but two writers can still race between read and write. Decide how to resolve a conflict before sharing the item.
 
 #### 6.2 Separating item definitions from OneLake data
 
@@ -755,7 +758,7 @@ export async function readSitesCsv(
 }
 ```
 
-Use the workspace and lakehouse GUIDs, not display names, in this URL. Compare the [two scope sets in FabricPRA](https://github.com/fredgis/FabricPRA/blob/65d7cf06d07796aa7f699e3ab19a4bddee9d7a3a/Workload/Frontend/src/clients/FabricClient.ts#L86-L106): the Storage scope is for file access, while Fabric scopes cover item operations.
+Use the workspace and lakehouse GUIDs, not display names, in this URL. The Storage scope is for file access. Fabric scopes cover item operations. The [GreenGrid client](examples/greengrid/workload/client.ts) makes a separate request for the scoring API scope after it reads the file.
 
 If your backend reads the file for the user, exchange a token issued to that backend for a Storage token through OBO. The reader below assumes that exchange has already happened. It loads a small CSV into memory. For larger inputs, stream or partition the data and handle retries.
 
@@ -776,6 +779,14 @@ def read_sites(onelake_token: str, workspace_id: str, lakehouse_id: str) -> pd.D
 
 The item definition can hold small settings such as a horizon, a source item identifier, and a schema version. It should not contain copied table data, large results, secrets, or opaque binary state. Those belong in OneLake or a publisher store with an explicit data-governance model.
 
+> **Previewing a small Parquet file without starting Spark**
+>
+> Suppose the last run wrote `Files/preview/sites.parquet`. The editor only needs site names and scores. Request the Storage scope above and use a browser reader such as [hyparquet](https://github.com/hyparam/hyparquet) to read the footer, select the two columns and stop after the first screen of rows. Send the authorization header on each OneLake request, including byte ranges. Verify that the browser can read the response headers and that range requests return partial content.
+>
+> Limit downloaded bytes as well as rows. A reader can fetch a whole column chunk even for one row. If a file exceeds the preview budget, stop and offer a smaller extract or a server-side query. Never silently fall back to downloading the entire table.
+>
+> A [Delta table](https://learn.microsoft.com/en-us/fabric/data-engineering/lakehouse-and-delta-tables) is more than a directory of Parquet files. Reading every file can bring back deleted or superseded rows. Use a Delta-aware reader that understands the snapshot and table features, or have the job publish a small, authorized snapshot under `Files`. Check access to that extract separately. A column selection in JavaScript is not an access policy.
+
 #### 6.3 Remote jobs, lifecycle events, and other capabilities
 
 When someone clicks **Run**, first identify the item that owns the job. It may be a notebook, even if the button sits in your custom editor.
@@ -786,7 +797,7 @@ When someone clicks **Run**, first identify the item that owns the job. It may b
 | The publisher, on behalf of a custom item | Fabric calls a remote endpoint for a job declared in the item's XML | The publisher's job state and the configured Fabric monitoring views |
 | A publisher API called directly by the browser | The editor sends a request such as GreenGrid's `POST /score` | The API response or a publisher-specific job ID |
 
-[FabricPRA's manifest](https://github.com/fredgis/FabricPRA/blob/65d7cf06d07796aa7f699e3ab19a4bddee9d7a3a/Workload/Manifest/WorkloadManifest.xml#L1-L20) declares `FERemote`. Its [run and schedule methods](https://github.com/fredgis/FabricPRA/blob/65d7cf06d07796aa7f699e3ab19a4bddee9d7a3a/Workload/Frontend/src/clients/FabricGateway.ts#L446-L462) target the **notebook ID**, not the recovery plan ID. The plan describes the selection. The Spark notebook copies the selected files and Delta snapshots to Azure Data Lake Storage Gen2. Account for that destination in your data flow even though no publisher job service handles the copy.
+In FabricPRA, the recovery plan is a `FERemote` item. Both the run and schedule requests target the **notebook ID**, not the recovery plan ID. The plan describes the selection. The Spark notebook copies the selected files and Delta snapshots to Azure Data Lake Storage Gen2. Account for that destination in your data flow even though no publisher job service handles the copy.
 
 A `202 Accepted` response means Fabric accepted the run. Keep the job instance reference from `Location`, observe `Retry-After` before polling and wait for a terminal state before reporting success. A [schedule](https://learn.microsoft.com/en-us/rest/api/fabric/core/job-scheduler/create-item-schedule) is a separate resource. Test what happens to it when someone changes or removes the notebook linked to the plan.
 
@@ -929,7 +940,7 @@ async def correlate(request: Request, call_next):
 
 GreenGrid is a fictional vendor. An energy analyst wants to compare five sites without leaving a Fabric workspace. GreenGrid wants to keep its scoring algorithm on its own servers. The interesting decision is which fields the editor sends across that boundary.
 
-The [original GreenGrid demo](https://github.com/fredgis/FY27FabricMotion/tree/f55cf2b03b44f48d08f62cff6db69d8f26742c8d/src/workloadsdc) includes a TypeScript service with a demo key, a sample CSV and a [workload scaffold](https://github.com/fredgis/FY27FabricMotion/blob/f55cf2b03b44f48d08f62cff6db69d8f26742c8d/src/workloadsdc/workload/README.md#L1-L18). Here we adapt the scoring calculation to Python and use delegated Entra access. The demo client and the Python service use different authentication contracts. Don't put an API key in the browser bundle.
+The [GreenGrid example](examples/greengrid/README.md) lives alongside this guide. You can run the calculation and render the React table without a Fabric tenant. For a connected test, add the [item manifests and editor](examples/greengrid/README.md#add-the-item-to-the-starter-kit) to the starter kit, then configure the Storage and scoring permissions. The preview calls the Python function locally. It never disables authentication on the service.
 
 #### 9.1 What GreenGrid is
 
@@ -954,41 +965,31 @@ flowchart LR
     style R fill:#1565c0,stroke:#0d47a1,color:#ffffff
 ```
 
-Both figures come from the [demo renderer](https://github.com/fredgis/FY27FabricMotion/tree/f55cf2b03b44f48d08f62cff6db69d8f26742c8d/src/workloadsdc/demo). It draws a Fabric-style shell around the sample data and captures the HTML locally. The images show the intended experience, not a live tenant session.
+Figures 9.1 and 9.2 illustrate two ways to present the results in a Fabric-style shell. They aren't captures of a tenant session. The [local preview](examples/greengrid/preview.cjs) renders the editor's results table, without the portal shell or map.
 
 ![GreenGrid demo scorecard for five sites, with a portfolio average of 60 out of 100](assets/greengrid-scorecard.png)
 
 *Figure 9.1 · The GreenGrid demo shows the five sites of the fictional Contoso Energy portfolio.*
 
-Run the calculation on the [five CSV rows](https://github.com/fredgis/FY27FabricMotion/blob/f55cf2b03b44f48d08f62cff6db69d8f26742c8d/src/workloadsdc/data/sites.csv). Helsinki scores 80, Lisbon 74, Munich 71, Dublin 56 and Warsaw 19. The average is 60 out of 100. Warsaw uses 880 kWh with a 24 percent renewable share. Its efficiency score is 12, so the weighted score is `0.4 × 12 + 0.6 × 24 = 19.2`, rounded to 19 (Tier C).
+From `examples/greengrid`, activate a Python 3.12 virtual environment and run:
+
+```bash
+python -m pip install -r requirements-test.txt
+python scoring.py
+python -m unittest discover
+npm ci --ignore-scripts
+npm run demo
+```
+
+Open `dist/preview.html` and compare the results with the [five CSV rows](examples/greengrid/data/sites.csv). Helsinki scores 80, Lisbon 74, Munich 71, Dublin 56 and Warsaw 19. The average is 60 out of 100. Warsaw uses 880 kWh with a 24 percent renewable share. Its efficiency score is 12, so the weighted score is `0.4 × 12 + 0.6 × 24 = 19.2`, rounded to 19 (Tier C).
 
 #### 9.2 The scoring service, in Python
 
-Save the dependency from section 4.2 as `auth.py` next to `greengrid_saas.py`. Set `TENANT_ID` to the directory GUID and `API_CLIENT_ID` to the scoring API's application ID. Both are read at import time, including during tests. Expose a delegated `score.run` scope, grant it to the frontend and configure the API to receive v2 access tokens. The service below checks that scope. A production API must also check who can submit each portfolio and limit request size and rate.
+The [calculation](examples/greengrid/scoring.py) is independent of FastAPI and Entra. The input model accepts up to 100 sites and rejects duplicate IDs so the same plant can't skew the average by appearing twice. Here is the calculation for one site:
 
 ```python
-# greengrid_saas.py
-import os
+# scoring.py (excerpt)
 from math import floor
-from fastapi import Depends, FastAPI
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
-from auth import require_scope
-
-app = FastAPI(title="GreenGrid Scoring")
-if origin := os.getenv("WORKLOAD_ORIGIN"):
-    app.add_middleware(CORSMiddleware, allow_origins=[origin],
-                       allow_methods=["POST"], allow_headers=["Authorization", "Content-Type"])
-
-class Site(BaseModel):
-    siteId: str
-    name: str
-    city: str
-    energyKwh: float = Field(gt=0)
-    renewablePct: float = Field(ge=0, le=100)
-
-class Portfolio(BaseModel):
-    sites: list[Site] = Field(min_length=1)
 
 def score_one(site: Site) -> dict:
     efficiency = max(0.0, 100.0 - site.energyKwh / 10.0)
@@ -1000,34 +1001,30 @@ def score_one(site: Site) -> dict:
            else "On track")
     return {**site.model_dump(), "efficiency": floor(efficiency + 0.5),
             "greenScore": green, "tier": tier, "tip": tip}
+```
 
+For the [FastAPI service](examples/greengrid/greengrid_saas.py), set `TENANT_ID` to the directory GUID and `API_CLIENT_ID` to the scoring API's client GUID. Expose the delegated `score.run` scope, grant it to the frontend and configure the API to receive v2 access tokens. The [validator](examples/greengrid/auth.py) reads the environment when the application starts. These two routes live inside `create_app`:
+
+```python
 @app.get("/health")
 def health() -> dict:
     return {"status": "ok"}
 
-@app.post("/score")
-def score(
-    body: Portfolio,
-    _claims: dict = Depends(require_scope("score.run")),
-) -> dict:
-    scored = sorted(map(score_one, body.sites), key=lambda s: s["greenScore"], reverse=True)
-    avg = floor(sum(s["greenScore"] for s in scored) / len(scored) + 0.5)
-    return {"sites": scored,
-            "summary": {"totalSites": len(scored), "avgScore": avg,
-                        "best": scored[0], "worst": scored[-1]}}
+@app.post("/score", dependencies=[Depends(require_scope("score.run"))])
+def score(body: Portfolio) -> dict:
+    return score_portfolio(body)
 ```
 
-For a cross-origin call, set `WORKLOAD_ORIGIN` to the exact origin of the iframe (scheme, host and port), not the Fabric portal. Start the local service with `uvicorn greengrid_saas:app --port 8787`. In a second terminal, check the process:
+For a cross-origin call, set `WORKLOAD_ORIGIN` to the exact origin of the iframe (scheme, host and port), not the Fabric portal. Start the local service with `python -m uvicorn greengrid_saas:create_app --factory --port 8787`. In a second terminal, check the process:
 
 ```bash
 curl -s http://localhost:8787/health
 ```
 
-`/health` should return `{"status":"ok"}` even without a token. A POST to `/score` with a valid body but no bearer should return 401. Run `python -m pytest test_scoring.py` to test the calculation separately. The tests don't call Entra or require a live token.
+`/health` should return `{"status":"ok"}` even without a token. A POST to `/score` with a valid body but no bearer should return 401. The [service test](examples/greengrid/test_service.py) exercises this without a live token. You can also test individual sites without importing the service:
 
 ```python
-# test_scoring.py
-from greengrid_saas import Site, score_one
+from scoring import Site, score_one
 
 def test_high_renewable_site_scores_tier_a():
     s = Site(siteId="s1", name="Helsinki DC", city="Helsinki",
@@ -1045,7 +1042,7 @@ def test_low_renewable_site_is_warned():
     assert "renewable" in result["tip"].lower()
 ```
 
-To package this service, put `fastapi`, `uvicorn[standard]`, `pydantic>=2` and `pyjwt[crypto]>=2.8` in `requirements.txt`. Supply the environment at runtime. Pin tested dependency versions, scan the image and configure health probes before deployment.
+To package the service, use the [runtime dependencies](examples/greengrid/requirements.txt) and supply the environment at runtime. Pin tested dependency versions, configure health probes and enforce tenant, resource and request limits before deployment.
 
 ```dockerfile
 # Dockerfile - GreenGrid packages and hosts its own scoring service.
@@ -1053,20 +1050,20 @@ FROM python:3.12-slim
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY greengrid_saas.py auth.py ./
+COPY greengrid_saas.py auth.py scoring.py ./
 USER 10001
 EXPOSE 8787
-CMD ["uvicorn", "greengrid_saas:app", "--host", "0.0.0.0", "--port", "8787"]
+CMD ["uvicorn", "greengrid_saas:create_app", "--factory", "--host", "0.0.0.0", "--port", "8787"]
 ```
 
 #### 9.3 Milestone 1: the workload calls the service
 
-Start with the five rows in memory. That lets you check the API call before adding OneLake permissions. Set `SAAS_URL` to your service's base URL (`http://localhost:8787` for local testing only) and `SCORE_SCOPE` to the full delegated scope, for example `api://<api-client-id>/score.run`. Use the actual Application ID URI of your API. The scope string and the v2 token's `aud` claim have different formats.
+To isolate the API call, use the five sample rows before adding OneLake permissions. Set `serviceUrl` to your service's base URL (`http://localhost:8787` for local testing only) and `scoreScope` to the full delegated scope, for example `api://<api-client-id>/score.run`. Use the actual Application ID URI of your API. The scope string and the v2 token's `aud` claim have different formats.
+
+Here is the scoring half of the [client](examples/greengrid/workload/client.ts), shown as a separate function so you can test it with rows in memory. The full client validates the CSV and selects the five fields before requesting the API token.
 
 ```ts
-// greengridClient.ts
 import type { WorkloadClientAPI } from "@ms-fabric/workload-client";
-import { SAAS_URL, SCORE_SCOPE } from "./config";
 
 export type SiteRecord = {
   siteId: string; name: string; city: string; energyKwh: number; renewablePct: number;
@@ -1082,13 +1079,15 @@ export type ScoreResponse = {
 export async function scorePortfolio(
   client: WorkloadClientAPI,
   sites: SiteRecord[],
+  serviceUrl: string,
+  scoreScope: string,
 ): Promise<ScoreResponse> {
   const tokenResult = await client.auth.acquireFrontendAccessToken({
-    scopes: [SCORE_SCOPE],
+    scopes: [scoreScope],
   });
   const rows = sites.map(({ siteId, name, city, energyKwh, renewablePct }) =>
     ({ siteId, name, city, energyKwh, renewablePct }));
-  const res = await fetch(`${SAAS_URL}/score`, {
+  const res = await fetch(`${serviceUrl}/score`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -1101,67 +1100,39 @@ export async function scorePortfolio(
 }
 ```
 
-TypeScript doesn't strip extra CSV columns at runtime. The projection above does. In the React component, `getSites` supplies the rows and `PortfolioView` renders the result. If the user switches sources, ignore any response still in flight for the old source:
+TypeScript doesn't strip extra CSV columns at runtime. The projection above does. The [client tests](examples/greengrid/client.test.cjs) include a row with a comma inside the site name and an extra column that must not reach the service. Run `npm test` to check both requests without signing in.
+
+The [editor](examples/greengrid/workload/GreenGridScorecardEditor.tsx) names the destination before the user clicks **Score sites**. Its click handler runs the following sequence, with state and cancellation details omitted here:
 
 ```tsx
-// Scorecard.tsx (editor excerpt)
-export function Scorecard({
-  client,
-  getSites,
-}: {
-  client: WorkloadClientAPI;
-  getSites: () => Promise<SiteRecord[]>;
-}) {
-  const [data, setData] = useState<ScoreResponse | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
-  useEffect(() => {
-    let active = true;
-    setData(null);
-    setMessage(null);
-    async function load() {
-      const sites = await getSites();
-      if (!active) return;
-      if (!sites.length) return setMessage("No sites found. Check the selected file.");
-      const result = await scorePortfolio(client, sites);
-      if (active) setData(result);
-    }
-    load().catch(() => {
-      if (active) setMessage("Could not score sites. Check file access and the scoring service.");
-    });
-    return () => { active = false; };
-  }, [client, getSites]);
-  if (message) return <p role="status">{message}</p>;
-  if (!data) return <Spinner label="Scoring sites..." />;
-  return <PortfolioView data={data} />;
+async function score() {
+  setData(null);
+  setMessage("Reading sites and requesting scores...");
+  try {
+    const result = await loadScorecard(workloadClient, config);
+    setMessage(result ? "Scores updated." : "No sites found. Check Files/sites.csv.");
+    setData(result);
+  } catch {
+    setMessage("Check file access and the scoring service.");
+  }
 }
 ```
 
-Stop the service and reload. The editor should report a failure rather than show yesterday's score. An empty file should produce the file message without a scoring request. The cleanup stops a late response from replacing a newer one; it doesn't cancel a request the server has already received.
+Stop the service and try again. The editor should report a failure rather than show yesterday's score. An empty file should produce the file message without a scoring request. Closing the editor aborts outstanding browser requests. It can't undo processing that has already started on the server.
 
 #### 9.4 Milestones 2 and 3: real data and a native screen
 
-First, bind `getSites` to the seed array. Define the function outside the parent component so a re-render doesn't trigger another request:
+Put `sites.csv` under `Files` in a test lakehouse. Follow the [item registration instructions](examples/greengrid/README.md#add-the-item-to-the-starter-kit). Match the route to the [JSON editor path](examples/greengrid/workload/Manifest/items/GreenGridScorecardItem/GreenGridScorecardItem.json). Use your workspace and lakehouse GUIDs and the publisher's configured API destination.
 
 ```tsx
-const getSeedSites = async () => seedSites;
-// In the parent editor:
-<Scorecard client={client} getSites={getSeedSites} />
-```
-
-Next, put `sites.csv` under `Files` in a test lakehouse. Use `readSitesCsv` from section 6.2 and a CSV parser that validates the headers and converts the two measurements to numbers. In the parent editor, keep the callback stable until the workspace or lakehouse changes:
-
-```tsx
-const getSites = useCallback(async () => {
-  const csv = await readSitesCsv(client, workspaceId, lakehouseId);
-  return parseCsv(csv);
-}, [client, workspaceId, lakehouseId]);
-
-return <Scorecard client={client} getSites={getSites} />;
+<Route path="/GreenGridScorecardItem-editor/:itemObjectId">
+  <GreenGridScorecardEditor workloadClient={workloadClient} config={config} />
+</Route>
 ```
 
 Check that the editor requests the Storage scope for the read, then the GreenGrid scope for scoring. Removing access to the lakehouse should stop the call before any site data reaches the publisher. This design needs neither a remote job nor a lifecycle endpoint.
 
-For the third milestone, use Fabric's theme and Fluent UI components to present the same results in a second view. A map helps locate the outlier. Keep the score and tier in text so the analyst doesn't need to distinguish red from green.
+For a third milestone, you could add a map beside the table using Fabric's theme. A map helps locate the outlier. Keep the score and tier in text so the analyst doesn't need to distinguish red from green.
 
 ![A map view of the same scored sites, colored by tier](assets/greengrid-sites-map.png)
 
@@ -1440,6 +1411,10 @@ resource backend 'Microsoft.Web/sites@2023-12-01' = {
 
 This build job uses Windows so the pinned pack script can run NuGet directly. It assumes you've committed a tested `Workload/package-lock.json` for `npm ci` and the version checker above. Set the `WORKLOAD_PROD_CONFIG` repository variable to the **non-secret** contents of your production environment file, excluding `WORKLOAD_VERSION`. The job writes that value from the tag. Never put a backend credential in a file the frontend build reads.
 
+Treat the static frontend as a release in its own right. The browser loads it from the publisher's URL, so replacing JavaScript can change what runs even when the `.nupkg` stays the same. Review lockfile changes, run `npm ci` and apply your [npm audit threshold](https://docs.npmjs.com/cli/v11/commands/npm-audit/) to build dependencies as well as runtime code. The example stops on high or critical findings. Review fixes in a pull request rather than changing dependencies during deployment.
+
+[Pin actions to full commit SHAs](https://docs.github.com/en/actions/reference/security/secure-use) and review updates to those pins. Build with read-only repository permissions. Store a digest for the reviewed frontend bundle, verify it in the protected deployment job and promote that same bundle instead of rebuilding it with deployment credentials.
+
 ```yaml
 # .github/workflows/release.yml
 name: release-workload
@@ -1452,10 +1427,11 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with: { node-version: "22" }
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with: { python-version: "3.12" }
       - name: Prepare the production configuration
         shell: pwsh
@@ -1467,7 +1443,7 @@ jobs:
           $version = $env:GITHUB_REF_NAME.Substring(1)
           @($env:CONFIG, "WORKLOAD_VERSION=$version") | Set-Content Workload/.env.prod -Encoding utf8
       - name: Build frontend
-        run: npm ci && npm run build:prod
+        run: npm ci && npm audit --audit-level=high && npm run build:prod
         working-directory: Workload
       - name: Build package and validate XML/XSD
         shell: pwsh
@@ -1480,7 +1456,7 @@ jobs:
         env:
           RELEASE_VERSION: ${{ github.ref_name }}
       - name: Retain the manifest and hosted frontend together
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: workload-${{ github.ref_name }}
           if-no-files-found: error
@@ -1503,6 +1479,18 @@ Deploy the hosted files and any backend through your hosting platform. For Azure
 ### 14. Patterns and anti-patterns
 
 #### 14.1 Patterns that hold up
+
+Before you choose where to run a calculation, compare the same task on the same input. For example, opening yesterday's scorecard and recomputing the whole portfolio are different tasks. The customer pays for different resources in each case.
+
+| Execution path | What the customer consumes | What to measure |
+|---|---|---|
+| Spark notebook on every refresh | Active Spark compute against shared capacity by default, plus applicable OneLake operations. With [autoscale billing](https://learn.microsoft.com/en-us/fabric/data-engineering/billing-capacity-management-for-spark), Spark compute is billed separately. | Completed runs, compute time, retries and CU seconds or autoscale charges. Use Spark for transformations that justify reading the full input. |
+| Direct OneLake preview | No Spark run for the read. [OneLake data operations](https://learn.microsoft.com/en-us/fabric/onelake/onelake-consumption) still consume capacity units (CUs). The browser does the decoding. | Requests, transferred bytes, CU seconds and time to display. Many small files or repeated range requests can erase the saving. |
+| Publisher API | The customer still pays for any Fabric reads or writes. The publisher pays for external compute and may charge per call or subscription. | Fabric CU seconds, request size, service latency, API charges and any data transfer costs. Include the cost of producing an extract if the API needs one. |
+
+Use the [Fabric Capacity Metrics app](https://learn.microsoft.com/en-us/fabric/enterprise/metrics-app) to compare attributable CU seconds over matched test windows. Divide by completed user tasks, including the work spent on retries. Track storage, separately billed compute and publisher invoices alongside that figure. CU seconds measure capacity use; they don't translate directly into a saving on a fixed capacity bill.
+
+The same decisions affect how the team maintains the workload:
 
 | Decision | Pattern | Consequence |
 |---|---|---|
@@ -1555,7 +1543,7 @@ An active version can't be deleted. Deactivate it first. Section 17 covers chang
 
 An `Org.[Name]` workload needs no separate workload-name registration and is intended for the publishing tenant. General hosting, identity, manifest, security, and tenant requirements still apply. Assign it only where it is needed rather than enabling it across the organization by default.
 
-For example, the [FabricPRA workload declaration](https://github.com/fredgis/FabricPRA/blob/65d7cf06d07796aa7f699e3ab19a4bddee9d7a3a/Workload/Manifest/WorkloadManifest.xml#L1-L5) uses `Org.PRAZoneManager`. Anyone can read the public source. Each tenant still needs its own configuration, hosted frontend and installation. A public repository and a public Workload Hub listing are separate decisions.
+For example, a team can publish the [GreenGrid source](examples/greengrid/README.md) and still install the item under `Org.GreenGrid`. Each tenant needs its own configuration, hosted frontend and installation. A public repository and a public Workload Hub listing are separate decisions.
 
 ### 16. Publish across tenants: Workload Hub and Microsoft Marketplace
 
@@ -1642,7 +1630,7 @@ First apply the product-fit criteria from section 1.3. If a workload is justifie
 | Preview | Product, support, security evidence, and Marketplace setup are ready for a broader audience | Review findings, Marketplace operations, public support | Public product and permission contract |
 | GA | The service can sustain production customers and livesite obligations | Ongoing compatibility, support, commerce, monitoring, incident response | Long-lived item types, migrations, and deprecation policy |
 
-For a cross-tenant pilot, have a customer install the workload without a developer on the call. Note where they stop, who resolves the problem and whether they come back for the next run. Compare the result with the baseline in section 1.1 before expanding the rollout.
+For a cross-tenant pilot, have a customer install the workload without a developer on the call. Note where they stop, who resolves the problem and whether they come back for the next run. Compare the result with the baseline in section 1.1 before expanding the rollout. Show the customer the measurements from section 14 at their expected refresh frequency. State which costs land on their Fabric capacity and which appear on your invoice.
 
 ### 17. The post-publish lifecycle
 
@@ -1899,13 +1887,13 @@ Diagnostics quick reference:
 | Toolkit repository | `microsoft/fabric-extensibility-toolkit` |
 | Pinned commit | [`dacab1b391d03010ba61a0446126d05515c487f0`](https://github.com/microsoft/fabric-extensibility-toolkit/commit/dacab1b391d03010ba61a0446126d05515c487f0) |
 | Latest observed tag | `v2026.03` at commit [`fbdc891e83d14fbfefd4f7e7e27194fd97f153ed`](https://github.com/microsoft/fabric-extensibility-toolkit/commit/fbdc891e83d14fbfefd4f7e7e27194fd97f153ed), five commits behind the implementation pin |
-| Frontend SDK | The starter [declares `^3.1.1`](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/Workload/package.json#L5-L20) without a lockfile. This edition checks the client examples against 3.1.1, the version [pinned by FabricPRA](https://github.com/fredgis/FabricPRA/blob/65d7cf06d07796aa7f699e3ab19a4bddee9d7a3a/Workload/Frontend/package.json#L21). |
-| Recovery plan | [FabricPRA at `65d7cf0`](https://github.com/fredgis/FabricPRA/tree/65d7cf06d07796aa7f699e3ab19a4bddee9d7a3a): item manifests, definition round trip, separate Fabric and Storage scopes, notebook runs and schedules. |
-| GreenGrid | [Demo at `f55cf2b`](https://github.com/fredgis/FY27FabricMotion/tree/f55cf2b03b44f48d08f62cff6db69d8f26742c8d/src/workloadsdc): the [TypeScript server](https://github.com/fredgis/FY27FabricMotion/blob/f55cf2b03b44f48d08f62cff6db69d8f26742c8d/src/workloadsdc/saas/server.ts) and [score calculation](https://github.com/fredgis/FY27FabricMotion/blob/f55cf2b03b44f48d08f62cff6db69d8f26742c8d/src/workloadsdc/src/services/green-score.ts) provide the comparison for section 9. The Python API is an adaptation. |
+| Frontend SDK | The starter [declares `^3.1.1`](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/Workload/package.json#L5-L20) without a lockfile. The [GreenGrid package](examples/greengrid/package.json) pins 3.1.1 for the client examples. |
+| Recovery plan | The [notebook pattern in section 6.3](#63-remote-jobs-lifecycle-events-and-other-capabilities) describes FabricPRA. It illustrates a design choice; it isn't a second project you need to install. |
+| GreenGrid | [Run the example](examples/greengrid/README.md) with the [input CSV](examples/greengrid/data/sites.csv), [Python scoring function](examples/greengrid/scoring.py), [API](examples/greengrid/greengrid_saas.py), [item declaration](examples/greengrid/workload/Manifest/items/GreenGridScorecardItem/GreenGridScorecardItem.xml) and [React editor](examples/greengrid/workload/GreenGridScorecardEditor.tsx). |
 | Publishing validator | Tag `v2025.12.1`, commit [`78e17c385ad182f4a293dcab02c2eaa50aa7b361`](https://github.com/microsoft/fabric-extensibility-toolkit-validator/commit/78e17c385ad182f4a293dcab02c2eaa50aa7b361). Source-inspected, not run |
 | Technical verification | December 23, 2026: toolkit and validator revisions, SDK contracts, sample implementations, setup, packaging and publishing guidance. Earlier source comparisons retain their dates below. |
 | Editorial revision | December 23, 2026 |
-| Scope checked | Source inspection, local examples, Markdown structure, links, diagrams, HTML and PDF. The [review log](https://github.com/fredgis/BookWorkload/blob/main/Building%20Production-Ready%20Workloads%20for%20Microsoft%20Fabric%20-%20Rework%20Log.md) separates those checks from live deployment. |
+| Scope checked | Source inspection, local examples, Markdown structure, links, diagrams, HTML and PDF. The [review log](review-log.md) separates those checks from live deployment. |
 | Scope not executed | Fabric tenant setup, remote endpoint calls, package upload, publishing validator, consent or assignment, and Marketplace fulfillment |
 
 #### Provenance register

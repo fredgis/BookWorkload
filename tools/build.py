@@ -1,6 +1,8 @@
 """Build the offline reader and the print edition from the two Markdown sources."""
 
+import argparse
 import base64
+import hashlib
 import os
 import shutil
 import subprocess
@@ -10,6 +12,7 @@ from html import escape
 from io import BytesIO
 from pathlib import Path
 from string import Template
+from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
 from bs4 import BeautifulSoup
@@ -21,6 +24,10 @@ TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent
 BOOK = "Building Production-Ready Workloads for Microsoft Fabric"
 PARTS = ("Understand", "Develop", "Go to production", "Distribute", "Appendices")
+SOURCE = ROOT / "guide.md"
+OUTLINE = ROOT / "outline.md"
+STAMP = TOOLS / "edition.sha256"
+REPOSITORY = "https://github.com/fredgis/BookWorkload/blob/main/"
 
 
 def data_uri(path, media_type):
@@ -57,6 +64,11 @@ def read_markdown(path, prefix):
         table.wrap(doc.new_tag("div", attrs={"class": "table-scroll"}))
         if len(table.select("thead th")) >= 5:
             table["class"] = "wide"
+    # A PDF or downloaded reader has no adjacent source tree.
+    for anchor in doc.select("a[href]"):
+        href = anchor["href"]
+        if not href.startswith("#") and not urlsplit(href).scheme:
+            anchor["href"] = REPOSITORY + href
     for image in doc.select("img"):
         image["src"] = data_uri(ROOT / image["src"], "image/png")
         figure = image.parent
@@ -76,7 +88,7 @@ def diagrams(guide, outline, browser_path, tmp):
             cli,
             "-q",
             "-i",
-            ROOT / f"{BOOK}.md",
+            SOURCE,
             "-o",
             tmp / "figure.svg",
             "-b",
@@ -200,15 +212,41 @@ def print_book(browser, html, dom):
             "/Keywords": "Microsoft Fabric, Extensibility Toolkit, workloads, ISV",
         }
     )
-    target = html.with_suffix(".pdf")
+    target = html.with_name("guide.pdf")
     writer.write(target)
     print(f"{target.name}: {len(reader.pages)} pages")
     return target
 
 
-def build():
-    guide, subtitle = read_markdown(ROOT / f"{BOOK}.md", "f")
-    outline, _ = read_markdown(ROOT / f"{BOOK} - Outline.md", "o")
+def edition_files():
+    return [
+        SOURCE,
+        OUTLINE,
+        TOOLS / "build.py",
+        TOOLS / "mermaid.json",
+        TOOLS / "reader.css",
+        TOOLS / "reader.html",
+        TOOLS / "requirements.txt",
+        *sorted((ROOT / "assets").glob("*.png")),
+        ROOT / "index.html",
+        ROOT / "guide.pdf",
+    ]
+
+
+def checksums():
+    lines = []
+    for path in edition_files():
+        data = path.read_bytes()
+        if path.suffix not in (".png", ".pdf"):
+            data = data.replace(b"\r\n", b"\n")
+        digest = hashlib.sha256(data).hexdigest()
+        lines.append(f"{digest}  {path.relative_to(ROOT).as_posix()}\n")
+    return "".join(lines)
+
+
+def build(check=False):
+    guide, subtitle = read_markdown(SOURCE, "f")
+    outline, _ = read_markdown(OUTLINE, "o")
     edition = guide.blockquote.get_text(strip=True).split(".")[0]
     with tempfile.TemporaryDirectory() as directory, sync_playwright() as pw:
         tmp = Path(directory)
@@ -228,14 +266,31 @@ def build():
         missing = {a["href"][1:] for a in dom.select('a[href^="#"]')} - set(ids)
         if missing or len(ids) != len(set(ids)):
             raise ValueError(f"Duplicate IDs or broken internal links: {missing}")
-        book = tmp / f"{BOOK}.html"
+        book = tmp / "index.html"
         book.write_text(html, encoding="utf-8", newline="\n")
         pdf = print_book(browser, book, dom)
         browser.close()
-        shutil.copyfile(book, ROOT / book.name)
+        if check:
+            if not STAMP.exists() or checksums() != STAMP.read_text(encoding="utf-8"):
+                raise SystemExit(
+                    "Stale edition. Run python tools/build.py and commit the outputs."
+                )
+            # SVG geometry and PDF pagination vary by browser and available fonts.
+            published = BeautifulSoup((ROOT / "index.html").read_bytes(), "html.parser")
+            if published.get_text() != dom.get_text():
+                raise SystemExit("Published text differs from the rebuilt guide.")
+            print("Checked the published sources, HTML and PDF without rewriting them.")
+            return
         shutil.copyfile(book, ROOT / "index.html")
         shutil.copyfile(pdf, ROOT / pdf.name)
+        STAMP.write_text(checksums(), encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":
-    build()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Rebuild in a temporary directory and verify the committed edition",
+    )
+    build(check=parser.parse_args().check)

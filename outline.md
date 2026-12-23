@@ -73,7 +73,7 @@ Check out the toolkit revision in Appendix F. Dev Server serves the application 
 
 Copy Hello World to create Forecast. Connect the route, icon and product metadata. Save the forecast horizon in `forecast.json` without dropping other parts, then reopen the item. Use a separate Storage token to read files.
 
-[FabricPRA](https://github.com/fredgis/FabricPRA) shows how a `FERemote` item can run a notebook. The editor submits the notebook ID and tracks the job instance. For a remote job on the custom item itself, Fabric instead calls a publisher endpoint.
+The [FabricPRA recovery plan](guide.md#63-remote-jobs-lifecycle-events-and-other-capabilities) shows how a `FERemote` item can run a notebook. The editor submits the notebook ID and tracks the job instance. For a remote job on the custom item itself, Fabric instead calls a publisher endpoint. Section 6.2 covers a third case: previewing selected Parquet columns in the browser without starting Spark.
 
 ### 7. Developing with AI assistance
 
@@ -85,7 +85,7 @@ Compare a failing editor with Hello World in the same workspace. Check whether t
 
 ### 9. Illustration: GreenGrid
 
-An energy analyst compares five sites. The [original demo](https://github.com/fredgis/FY27FabricMotion/tree/main/src/workloadsdc) supplies the data and images. The guide adapts its scoring calculation to a Python API with delegated Entra access.
+An energy analyst compares five sites. [Run GreenGrid locally](examples/greengrid/README.md) to reproduce the calculation and preview the React table. The Fabric editor uses the same table and calls a Python API with delegated Entra access.
 
 Start with the five rows in memory. Once the scoring call works, read `Files/sites.csv` from a lakehouse instead. The editor sends only the selected fields. A scorecard and a map present the same result: Warsaw is the only Tier C site.
 
@@ -105,11 +105,11 @@ Trace what leaves the tenant. GreenGrid sends measurements to a publisher. A rec
 
 ### 13. Packaging, validation, and CI/CD
 
-Build the frontend and the manifest package from the same release. Check the tag against the XML and NuGet metadata inside the archive. Local XML checks, a working editor, publishing validation and Microsoft approval answer different questions.
+Pin the workflow actions, review the npm lockfile and audit the dependencies that build the frontend. Check the tag against the XML and NuGet metadata inside the archive. Promote the reviewed frontend bundle without rebuilding it. Local XML checks, a working editor, publishing validation and Microsoft approval answer different questions.
 
 ### 14. Patterns and anti-patterns
 
-Compare design choices with the failures they prevent. A small definition makes migration practical. A typed data reader lets an editor switch from sample data to OneLake. A release record helps support identify which frontend and notebook ran with a particular package.
+Compare Fabric capacity use per completed task for Spark, a direct OneLake preview and a publisher API. Include separately billed compute and publisher costs. Then compare design choices with the failures they prevent, including stale definitions and mismatched frontend releases.
 
 ## Distribute
 

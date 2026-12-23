@@ -1,0 +1,12 @@
+{
+  "title": "GreenGridScorecardItem_DisplayName",
+  "description": "GreenGridScorecardItem_Description",
+  "icon": { "name": "assets/images/Workload_Icon.png" },
+  "icon_small": { "name": "assets/images/Workload_Icon.png" },
+  "availableIn": ["home", "create-hub", "workspace-plus-new"],
+  "itemType": "GreenGridScorecard",
+  "createItemDialogConfig": {
+    "onCreationFailure": { "action": "item.onCreationFailure" },
+    "onCreationSuccess": { "action": "item.onCreationSuccess" }
+  }
+}

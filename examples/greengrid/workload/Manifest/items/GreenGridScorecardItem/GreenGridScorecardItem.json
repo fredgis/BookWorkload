@@ -1,0 +1,24 @@
+{
+  "name": "GreenGridScorecard",
+  "version": "1.100",
+  "displayName": "GreenGridScorecardItem_DisplayName",
+  "displayNamePlural": "GreenGridScorecardItem_DisplayName_Plural",
+  "editor": { "path": "/GreenGridScorecardItem-editor" },
+  "icon": { "name": "assets/images/Workload_Icon.png" },
+  "activeIcon": { "name": "assets/images/Workload_Icon.png" },
+  "contextMenuItems": [],
+  "quickActionItems": [],
+  "supportedInMonitoringHub": false,
+  "supportedInDatahubL1": false,
+  "editorTab": {
+    "onDeactivate": "item.tab.onDeactivate",
+    "canDeactivate": "item.tab.canDeactivate",
+    "canDestroy": "item.tab.canDestroy",
+    "onDestroy": "item.tab.onDestroy",
+    "onDelete": "item.tab.onDelete"
+  },
+  "createItemDialogConfig": {
+    "onCreationFailure": { "action": "item.onCreationFailure" },
+    "onCreationSuccess": { "action": "item.onCreationSuccess" }
+  }
+}
