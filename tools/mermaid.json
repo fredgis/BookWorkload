@@ -1,0 +1,7 @@
+{
+  "deterministicIds": true,
+  "deterministicIDSeed": "bookworkload",
+  "htmlLabels": false,
+  "fontFamily": "Segoe UI, Arial, sans-serif",
+  "theme": "neutral"
+}

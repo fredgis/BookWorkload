@@ -2,7 +2,7 @@
 
 *From the ISV business case and architecture to secure delivery, operations, and distribution*
 
-> Editorially revised September 17, 2026. The technical baseline, source record, and validation scope are in Appendix F.
+> December 23, 2026. [Appendix F](#appendix-f-glossary-and-resources) lists the versions, sources and checks behind the examples.
 
 ## Contents
 
@@ -69,10 +69,11 @@
 - **[14. Patterns and anti-patterns](#14-patterns-and-anti-patterns)**
   - [14.1 Patterns that hold up](#141-patterns-that-hold-up)
   - [14.2 Anti-patterns to avoid](#142-anti-patterns-to-avoid)
+
 **Distribute**
 
 - **[15. Make it available in your tenant](#15-make-it-available-in-your-tenant)**
-  - [15.1 Admin Portal upload, activation, and assignment](#151-admin-portal-upload-activation-and-assignment)
+  - [15.1 Upload, activation, and assignment](#151-upload-activation-and-assignment)
   - [15.2 Internal publishing with Org.[Name]](#152-internal-publishing-with-orgname)
 - **[16. Publish across tenants: Workload Hub and Microsoft Marketplace](#16-publish-across-tenants-workload-hub-and-microsoft-marketplace)**
   - [16.1 Selected tenants, Preview, and GA](#161-selected-tenants-preview-and-ga)
@@ -95,18 +96,19 @@
 
 ---
 
-Microsoft Fabric ships with lakehouses, notebooks, pipelines, reports, and many other items. An independent software vendor (ISV) or software development company (SDC) may already have a useful SaaS, PaaS, API, or repeatable client solution, but no product surface where Fabric users work. A workload creates that surface while the service and intellectual property remain on infrastructure the publisher operates.
+Suppose a customer asks you to back up a few OneLake tables every night. You can schedule a notebook for that. Now the customer wants each workspace owner to choose the tables, review the destination and come back a month later to test a restore. What should they open in Fabric?
 
-For the customer, this can shorten the path from governed data to a useful result. For the publisher, it can reduce repeated integration work, support recurring use inside Fabric, and create a route to customers whose data teams already use the platform. Those are product goals to validate, not outcomes Fabric guarantees.
+One answer is a recovery plan. The plan is a custom workspace item with an editor. The notebook still does the copying. [FabricPRA](https://github.com/fredgis/FabricPRA/tree/65d7cf06d07796aa7f699e3ab19a4bddee9d7a3a) uses that arrangement. It gives the operator a place to return to without asking them to edit Spark code.
 
-This manuscript teaches the workload model in four movements. First, why an ISV would build one and how Fabric runs it. Second, how to develop an item with the toolkit, including the local loop, definitions, OneLake data, AI guidance, and diagnostics. Third, how to host, secure, package, and operate it. Fourth, how to assign it inside one tenant or publish it across tenants.
+An independent software vendor (ISV) might already run the calculation its customers need. GreenGrid, the fictional vendor in section 9, keeps its scoring algorithm behind an API. Its editor reads selected fields from OneLake and sends them to the service. That choice changes who processes the data and which permissions the customer must grant.
 
-GreenGrid appears at the end of Develop as a worked illustration. The production and distribution guidance remains product-neutral.
+Both designs use the Microsoft Fabric Extensibility Toolkit. Start with what a user needs to save and reopen. Follow one request through the browser, build the item, then decide how to host it and who should be able to install it.
 
-The official starter kit uses TypeScript and React for the publisher-hosted frontend that Fabric loads in an iframe. The backend is optional and can use any HTTPS-capable stack. Python is used here for service examples.
+The starter kit uses TypeScript and React for the frontend that Fabric loads in an iframe. This guide uses Python for the optional publisher service. Any stack that implements the required HTTPS contracts can do that job.
 
 ```mermaid
 flowchart LR
+    accDescr: Understand the workload model, develop an item with GreenGrid as an example, prepare a release and distribute it.
     U["UNDERSTAND<br/>business and model"]
     D["DEVELOP<br/>by hand and with AI"]
     PR["GO TO PRODUCTION<br/>ship, secure, package"]
@@ -115,118 +117,105 @@ flowchart LR
     GG["Illustration: GreenGrid"]
     GG -.-> D
     style U fill:#1565c0,stroke:#0d47a1,color:#ffffff
-    style D fill:#2ea44f,stroke:#1b7a37,color:#ffffff
-    style PR fill:#e36209,stroke:#b14e00,color:#ffffff
+    style D fill:#247a47,stroke:#1b6b42,color:#ffffff
+    style PR fill:#b94d00,stroke:#9c4300,color:#ffffff
     style DI fill:#8957e5,stroke:#6e40c9,color:#ffffff
     style GG fill:#e8f6ec,stroke:#2ea44f,color:#1b7a37
 ```
 
 ## Choose your path
 
-The primary audience is an ISV or SDC team deciding whether to build, operate, and distribute a Fabric workload. Product and engineering leads can use the business and architecture sections. Developers can follow the implementation path. Security, operations, and publishing owners can use the production track and appendices.
+This guide is for ISVs and software development companies (SDCs) deciding whether to maintain a Fabric workload. If you build solutions for several clients, pay particular attention to the configuration that varies with each installation. It often determines whether you can support a single item type across customers.
 
-The manuscript assumes familiarity with web applications, REST and JSON, OAuth concepts, source control, and basic Fabric workspaces and items. TypeScript and React help with the starter kit, while Python is needed only for the optional service examples.
-
-By the end, the reader should be able to decide whether a workload fits the product, explain each browser, Fabric, and publisher boundary, build and diagnose a first item, define a production release unit, and choose an internal or cross-tenant distribution path.
-
-Choose the path that matches the decision in front of you:
+You'll need some experience with web applications, REST and JSON, OAuth, source control and Fabric workspaces. You can follow the item examples without setting up a Python service.
 
 | Path | Read | Outcome |
 |---|---|---|
-| **Fast track** | 0 → 2 → 5 → 6 → 9 | Follow the first-workload path, understand the runtime, build an item, and connect the GreenGrid example |
-| **Production track** | Sections 10 through 17 | Turn the prototype into a hosted, secured, packaged, assigned, and supportable product |
-| **Product and business** | 1 → 16 → 18 | Decide who the workload serves, how it reaches customers, and what a pilot must prove |
+| Fast track | 0 → 2 → 5 → 6 → 9 | Open Hello World, save a forecast and trace the GreenGrid scoring request. Use section 8 if a request fails. |
+| Production track | 10 through 17 | Decide what to deploy together, how to check access and how to recover a failed release. |
+| Product and business | 1 → 16 → 18 | Choose a pilot customer and a distribution path, then decide what to measure. |
 
-Code snippets focus on the concept being explained. Where a simplification affects security, reliability, or deployment, the limitation is stated beside the example. Version-specific details and source references are collected in the appendices.
+The snippets are excerpts. A file name above a function tells you where it belongs. The examples call out dependencies and omitted production checks where they matter.
 
 ---
 
-# 0. Before you begin
+## 0. Before you begin
 
-The hands-on path assumes web hosting and HTTPS, REST and JSON, OAuth and OpenID Connect concepts, source control, and basic Fabric workspaces and items.
+For Hello World, start with the first two rows. You don't need a publisher API, an Azure hosting subscription or a Marketplace offer to open the starter item.
 
 | Scenario | Required environment | Actor or permission | Observable readiness |
 |---|---|---|---|
-| Common | Entra tenant, Fabric workspace on a supported F, P, or Trial capacity, PowerShell 7, Node.js, .NET SDK, Azure CLI, editor | Rights to use the workspace and sign in through the setup scripts | Repository cloned and tool versions available |
+| Common | Entra tenant, Fabric workspace on a supported F, P, or Trial capacity, PowerShell 7, Node.js LTS, .NET SDK, Azure CLI, editor | Workspace admin for development, permission to register Entra apps or access to an existing registration | Repository cloned, tools available and app owner identified |
 | Local frontend | Tenant settings enabled, personal Fabric Developer Mode, browser Local Network Access | Tenant admin for settings, workspace/capacity admin for access, developer for local mode | Dev Server and Dev Gateway run, and Hello World opens |
 | Optional backend | HTTPS-capable runtime and identity configuration | Publisher engineering team | Health endpoint responds and token validation rejects an invalid audience |
-| Azure hosting | Azure subscription, target resources, deployment identity | Azure subscription/resource owner | Frontend and backend deploy under the intended verified domain |
-| Public publication | Publisher-named workload, verified publisher, support/privacy/terms evidence, Marketplace offer | Fabric publisher, tenant admin, Partner Center roles | Package reaches the intended selected, Preview, or GA stage |
+| Azure hosting | Azure subscription, target resources, deployment identity | Azure subscription/resource owner | Frontend and any publisher API respond over HTTPS under the intended domain |
+| Public Preview or GA | Publisher-named workload, verified publisher, support, privacy and terms documents, Marketplace offer | Fabric publisher, tenant admin, Partner Center roles | Publisher can submit the evidence for the target stage |
 
-Tenant administrators enable settings, workspace or capacity administrators control access, publishers manage applications and packages, and standard users exercise the item.
+On macOS, the [implementation guide](https://learn.microsoft.com/en-us/fabric/extensibility-toolkit/implementation-guide) specifies the x64 .NET SDK. On macOS and Linux the [pinned package script](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Build/BuildManifestPackage.ps1#L191-L197) also needs Mono to run NuGet.
 
-Install the base Python dependencies only if you follow the service examples:
+For the optional Python examples, create a Python 3.12 environment with `python -m venv .venv`. Activate it with `.\.venv\Scripts\Activate.ps1` in PowerShell or `source .venv/bin/activate` in Bash. Then run:
 
 ```bash
-python -m venv .venv
-# Windows:  .venv\Scripts\Activate.ps1
-# macOS/Linux:  source .venv/bin/activate
-pip install fastapi "uvicorn[standard]" pydantic \
-            "pyjwt[crypto]" requests pandas pytest
+python -m pip install fastapi "uvicorn[standard]" "pydantic>=2" "pyjwt[crypto]>=2.8" requests pandas pytest
 ```
 
 Add the Azure packages only for the identity, Key Vault, and telemetry examples:
 
 ```bash
-pip install azure-identity azure-keyvault-secrets \
-            azure-monitor-opentelemetry
+python -m pip install azure-identity azure-keyvault-secrets azure-monitor-opentelemetry
 ```
-
-The TypeScript examples run in the browser through the toolkit SDK. The Python examples run in publisher-hosted services over HTTPS.
 
 ### First run
 
-After the common and local prerequisites are ready:
+Ask the tenant admin to check the settings in section 5.2 before you start.
 
-1. Clone the toolkit and checkout the pinned commit.
-2. From `scripts/Setup`, run `pwsh ./SetupWorkload.ps1 -WorkloadName "Org.YourWorkload"`.
-3. From `scripts/Run`, start `StartDevServer.ps1`, then start `StartDevGateway.ps1` in a second terminal.
+1. Clone the toolkit and check out the revision in section 5.1.
+2. In PowerShell 7, run `./SetupWorkload.ps1 -WorkloadName "Org.YourWorkload"` from `scripts/Setup`. Supply the development workspace and Entra registration when prompted.
+3. From `scripts/Run`, run `./StartDevServer.ps1`, then `./StartDevGateway.ps1` in a second terminal.
 4. Enable personal Fabric Developer Mode and open the Hello World item in the development workspace.
 
-> At the pinned commit, `SetupWorkload.ps1` passes an unsupported `-Force` parameter to the package build. Check the current script before onboarding a developer. Appendix B contains the exact signatures, platform notes, and expected outputs.
+> Check the generated `Workload/.env.dev` and the archive under `build/Manifest/`. At the pinned revision, setup prints its success message **before** it invokes the development environment and package scripts. See Appendix B for the `-Force` argument and build checks.
 
 If Hello World does not load, check the tenant settings, browser Local Network Access, environment files, and both local processes before changing code.
 
 ### Common pitfalls
 
-Treat early symptoms as hypotheses, not diagnoses:
-
-| Symptom | First discriminating test | Continue in |
+| Symptom | What to check first | Continue in |
 |---|---|---|
 | Workload does not appear | Confirm capacity, tenant settings, assignment, and local registration independently | Sections 5 and 15 |
 | Blank item surface | Inspect iframe/network loading, browser console, route, and CSP before changing identity | Sections 8 and 10 |
-| 401 response | Separate missing authentication, rejected token claims, insufficient authorization, and transport failure | Sections 4 and 8 |
+| 401 or 403 response | Identify the responding API. In the sample service, 401 means authentication failed and 403 means the caller lacks permission | Sections 4 and 8 |
 | Unexpected version | Disconnect Dev Gateway, check the active package, and verify assignment scope | Sections 8, 15, and 17 |
 | Duplicate-version upload error | Compare the package version with the published-version list | Sections 13 and 17 |
 
-Appendix E expands this into a boundary-based diagnostic reference with expected observations and next steps.
+Appendix E lists likely causes and what to try after each check.
 
 ---
 
-# Understand
+## Understand
 
 > **Key takeaways**
 >
-> - A workload gives an ISV or SDC a product surface inside Fabric while its SaaS, PaaS, and intellectual property stay in the publisher's cloud.
-> - It can connect that service to Fabric and OneLake data, but every transfer to publisher-hosted code remains the publisher's responsibility.
-> - Native integrations such as catalog, monitoring, Git, and deployment must be configured and validated. They are not inherited automatically.
-> - The package contains a workload manifest, a product manifest, and paired XML and JSON definitions for each item type.
-> - Reach for a workload when a user would create and open it as their own object, and a lighter extensibility point otherwise.
+> - A custom item gives users something they can save and reopen in a workspace. The editor runs in an iframe. Compute can stay in a notebook or run in a publisher service.
+> - The package declares the workload, the product and the item types. Each instance has its own definition.
+> - Check catalog, monitoring, Git and deployment support separately. A working editor proves none of them.
+> - Document every field the editor sends to a publisher service.
 
-## 1. What a workload is, and why an ISV would build one
+### 1. What a workload is, and why an ISV would build one
 
-Most ISVs and SDCs do not start from an empty repository. They already have a service, an API, domain logic, support processes, and customers. The question is whether that product should remain a separate destination or become part of the place where Fabric users already work with data. A workload provides the second option.
+Ask a customer to walk you through last week's run. Where did they choose the source? Who approved the destination? What did they have to copy into another application? If the same choices recur in every run, those choices may be worth saving as a Fabric item.
 
-GreenGrid provides the running example: an energy-scoring SaaS that works with approved OneLake data while its scoring logic stays in the publisher's cloud. Section 9 turns that scenario into a worked implementation.
+For GreenGrid, the user wants to reopen a scorecard for the same set of sites. The editor can remember which lakehouse to read. The vendor can change the scoring algorithm without distributing it to each customer.
 
-### 1.1 The ISV business case: bring your service to Fabric data
+#### 1.1 The ISV business case: bring your service to Fabric data
 
-For an ISV, a workload creates a route to customers whose data and analytics teams already work in Fabric. Users can configure the solution, work with approved data, and inspect results from a workspace they already use. The commercial opportunity is to reduce the effort required to demonstrate value and make adoption easier for the customer segment the product serves.
+An ISV can keep its existing service and let customers configure it from a workspace. In a pilot, compare the new flow with the customer's usual export, upload and review process. Include the time an administrator spends approving access. A shorter demo can hide a longer installation.
 
-An established vendor can reuse its service and domain logic behind a Fabric-facing experience. An SDC may start with a solution it has built repeatedly for clients. Turning that work into a reusable workload can support implementation services, maintenance, and recurring licensing, but it also requires product ownership, versioning, documentation, and support.
+An SDC may have written much the same notebook for several clients. A common editor could replace those forks if the differences fit in a small configuration. Someone still has to migrate older plans and support customers who haven't upgraded. Include that work when you price implementation, maintenance or a subscription.
 
 ```mermaid
 flowchart LR
+    accDescr: A Fabric item reads permitted OneLake data and sends an approved subset to the publisher's service.
     USER["Fabric user"]
     subgraph CUSTOMER["Customer's Fabric tenant"]
         ITEM["ISV workload item"]
@@ -243,30 +232,30 @@ flowchart LR
     style USER fill:#8957e5,stroke:#6f42c1,color:#ffffff
     style CUSTOMER fill:#e3f0fb,stroke:#1565c0,color:#0d47a1
     style ITEM fill:#1565c0,stroke:#0d47a1,color:#ffffff
-    style OL fill:#0d9488,stroke:#0a6b62,color:#ffffff
+    style OL fill:#0d8078,stroke:#0a6b62,color:#ffffff
     style PUBLISHER fill:#e8f6ec,stroke:#2ea44f,color:#1b7a37
-    style SERVICE fill:#2ea44f,stroke:#1b7a37,color:#ffffff
-    style IP fill:#e36209,stroke:#b14e00,color:#ffffff
+    style SERVICE fill:#247a47,stroke:#1b6b42,color:#ffffff
+    style IP fill:#b94d00,stroke:#9c4300,color:#ffffff
 ```
 
-The investment should be tied to a customer problem and measured through a pilot:
+Record a baseline before the pilot:
 
 | Signal | What it tests |
 |---|---|
-| Time to the first useful result | Whether the Fabric experience makes the product easier to evaluate |
-| Integration effort per deployment | Whether the item and its contracts reduce repeated customer work |
-| Active use after the pilot | Whether the workload becomes part of a recurring workflow |
-| Pilot conversion and support cost | Whether adoption can become a sustainable product motion |
+| Time to the first useful result | How long it takes an operator to score their own sites, including setup and consent |
+| Integration effort per deployment | Which steps a second customer still needs an engineer to perform |
+| Active use after the pilot | Whether operators return for the next run without a guided session |
+| Pilot conversion and support cost | How many pilots become paying customers and how much support each needs |
 
 If customers only need an API connection or a scheduled transformation, these gains may not justify a dedicated workload. Fabric distribution and Microsoft Marketplace can support discovery, evaluation, and acquisition, depending on the publishing and offer model. Microsoft co-sell is a separate commercial process with its own [eligibility requirements](https://learn.microsoft.com/en-us/partner-center/referrals/co-sell-requirements). The publisher still owns customer targeting, pricing, and the work required to convert interest into adoption.
 
-### 1.2 What Fabric gives you, and what a workload adds
+#### 1.2 What Fabric gives you, and what a workload adds
 
 Fabric is organized around workspaces and items, with OneLake as the shared data plane. A workload adds a publisher-defined item and experience to that model. The user gains one place to configure the product, work with permitted data, and return to its results.
 
 Catalog, monitoring, Git, deployment, jobs, lifecycle, and protection still require their own declarations or implementation. Appendix A lists those capabilities and their limits.
 
-### 1.3 The toolkit, when to use it, and its limits
+#### 1.3 The toolkit, when to use it, and its limits
 
 The Extensibility Toolkit is the supported starting point for new workloads. It provides a starter project, the workload client SDK, setup and build scripts, and the local Dev Server and Dev Gateway loop. It is the current evolution of the older Workload Development Kit.
 
@@ -274,26 +263,27 @@ It fits when users need a custom item with its own editor and lifecycle: a domai
 
 The toolkit does not run arbitrary server code inside a general-purpose Fabric runtime, bypass capacity quotas, or remove the publisher's responsibility for hosting and support. Development requires a supported F, P, or Trial capacity. Power BI Pro alone is not enough.
 
-Other extensibility points cover narrower needs. A visualization inside a report is a Power BI custom visual. A rule that watches a stream and reacts to a condition belongs in Activator. A scheduled transformation may belong in a pipeline, notebook, or Azure service. Use a workload when the customer should create and open a distinct item with its own editor and lifecycle.
+Choose the smallest component that handles the user's task. A workload can also call one of the other components in this table.
 
 | Option | Choose it when | Ongoing cost |
 |---|---|---|
-| Fabric workload | Users need a persistent workspace item, dedicated editor, item lifecycle, and a route to multiple Fabric tenants | Frontend and SDK compatibility, identity, publishing review, consent changes, support, and optional backend operations |
+| Fabric workload | Users need a persistent workspace item with its own editor and lifecycle, even within one tenant | Frontend and SDK compatibility, identity, consent, support, optional backend operations and public review if applicable |
 | Power BI custom visual | The experience belongs inside a report visual | Visual certification, report compatibility, and visual-specific UX |
 | Activator | The need is an event-driven rule, alert, or action | Event model, rule operations, and response handling |
 | Pipeline, notebook, or function | The primary job is transformation, orchestration, or scheduled compute | Data and compute operations without a custom item editor |
 | Separate SaaS experience | The product does not need a Fabric item or native lifecycle | Separate navigation, identity context, integration, and customer administration |
 
-A workload is justified when the persistent item and Fabric-native workflow create enough value to cover its long-term compatibility, security, publishing, and support costs. If the requirement is only a chart, rule, or background transformation, the lighter option is usually easier to operate.
+For a nightly copy with a fixed source and destination, start with the notebook. Add an editor when an operator needs to change the selection or rehearse a restore without editing code.
 
-## 2. How a workload runs: architecture, the host, and one request
+### 2. How a workload runs: architecture, the host, and one request
 
-### 2.1 The Fabric host, your frontend, and an optional backend
+#### 2.1 The Fabric host, your frontend, and an optional backend
 
-Four boundaries matter when a workload is open. The user's browser runs the Fabric portal. The portal creates an iframe and loads the publisher's frontend from the endpoint declared in the workload manifest. The JavaScript executes inside that iframe and communicates with Fabric through the workload client SDK. Fabric APIs and OneLake remain separate resource endpoints. A publisher backend is optional and runs outside Fabric on infrastructure the publisher operates.
+When a user opens an item, the Fabric portal creates an iframe and loads the frontend from the URL in `WorkloadManifest.xml`. The publisher serves the files. The user's browser runs the JavaScript, which talks to the host through the workload client SDK. Requests to the Fabric REST API, OneLake and a publisher API each have their own destination and permissions.
 
 ```mermaid
 flowchart TB
+    accDescr: The browser loads the publisher frontend and requests separate Fabric, Storage and API tokens. Only remote callbacks originate in Fabric.
     subgraph BROWSER["User browser"]
         direction LR
         HOST["Fabric portal"]
@@ -308,7 +298,7 @@ flowchart TB
     subgraph CLOUD["Publisher cloud"]
         direction TB
         FE["Frontend host<br/>serves SPA assets"]
-        BE["Remote backend<br/>(optional)"]
+        BE["Publisher API or remote endpoint<br/>(optional, separate contracts)"]
     end
     ENTRA["Microsoft Entra ID"]
     IFRAME -->|"loads assets"| FE
@@ -317,7 +307,7 @@ flowchart TB
     IFRAME -->|"Fabric token"| APIS
     IFRAME -->|"Storage token"| OL
     IFRAME -->|"frontend API call"| BE
-    APIS -->|"jobs / lifecycle<br/>SubjectAndAppToken1.0"| BE
+    APIS -->|"remote jobs / lifecycle only<br/>SubjectAndAppToken1.0"| BE
     BE -->|"validate, OBO, or app token"| ENTRA
     style BROWSER fill:#f4f7fb,stroke:#6e5494,color:#553c7b
     style FAB fill:#e3f0fb,stroke:#1565c0,color:#0d47a1
@@ -325,13 +315,13 @@ flowchart TB
     style HOST fill:#1565c0,stroke:#0d47a1,color:#ffffff
     style IFRAME fill:#1565c0,stroke:#0d47a1,color:#ffffff
     style APIS fill:#1565c0,stroke:#0d47a1,color:#ffffff
-    style OL fill:#0d9488,stroke:#0a6b62,color:#ffffff
-    style FE fill:#2ea44f,stroke:#1b7a37,color:#ffffff
-    style BE fill:#e36209,stroke:#b14e00,color:#ffffff
+    style OL fill:#0d8078,stroke:#0a6b62,color:#ffffff
+    style FE fill:#247a47,stroke:#1b6b42,color:#ffffff
+    style BE fill:#b94d00,stroke:#9c4300,color:#ffffff
     style ENTRA fill:#8957e5,stroke:#6e40c9,color:#ffffff
 ```
 
-These relationships use different contracts:
+`FERemote` means Fabric loads a publisher-hosted frontend. That frontend can call an existing API. Choose `Remote` when Fabric itself needs to call a workload endpoint, for example to deliver lifecycle events. A notebook started through the Fabric REST API belongs to a different item and doesn't require that switch (section 6.3).
 
 | Relationship | Caller | Authentication contract | Typical purpose |
 |---|---|---|---|
@@ -344,11 +334,11 @@ Section 4 defines the token and header rules for these calls. Appendix F records
 
 The manifest tells Fabric where to load the frontend and which item capabilities exist. The SDK provides the supported bridge for theme, navigation, dialogs, notifications, item operations, and token acquisition. Code inside the iframe should use that contract rather than reaching into the portal DOM or assuming internal Fabric routes.
 
-### 2.2 Items as native artifacts, with explicit integrations
+#### 2.2 Items as native artifacts, with explicit integrations
 
-An item type gives the workload a durable object in a workspace. Its instances can use Fabric item APIs and workspace permissions, but other integrations depend on explicit declarations and implementation. Appendix A contains the capability matrix and sources. Treat that matrix as part of the product design, not as a blanket promise that every custom item behaves exactly like every built-in item.
+Register a recovery plan type once, and two workspace owners can create different plans from it. Each plan has its own identifier, permissions and definition. Check Appendix A before promising that a plan will appear in the catalog or participate in deployment pipelines.
 
-> **Stable concept: keep control plane and data plane separate.**
+> Save the selection in the plan. Keep the selected data out of it.
 
 The item definition belongs to the control plane. Current [definition guidance](https://github.com/MicrosoftDocs/fabric-docs/blob/ae59e7adae05c1a99d9c4a9505e382d774859bd0/docs/extensibility-toolkit/how-to-store-item-definition.md#L35-L60) recommends a reasonable number of human-readable text parts, up to five. It does not document five as an enforced API rejection threshold. Fabric does not schema-validate custom part contents for you. Those parts can support Git integration and deployment because they are compact and reviewable. Files, tables, model outputs, and other large data belong in OneLake or another declared data store.
 
@@ -361,12 +351,13 @@ The item definition belongs to the control plane. Current [definition guidance](
 
 That separation also clarifies ownership. Fabric stores and moves the definition through its item APIs. The workload code interprets it. The publisher remains responsible for any external state held by its own service. If a value must follow the item through source control or deployment, it is a candidate for the definition. If it is customer data, a large result set, or shared operational state, it needs an appropriate data-plane design.
 
-### 2.3 A request, step by step
+#### 2.3 A request, step by step
 
-The pieces are easier to hold once you follow a single direct call. A user opens an item. Fabric loads the publisher frontend in the iframe. The frontend asks the SDK for a delegated token for a specific resource and set of scopes. Fabric and Entra return that resource-scoped token, and the frontend calls the matching Fabric or OneLake endpoint. If the frontend sends data or a token to the publisher backend, that is a separate boundary with its own disclosure, retention, and security obligations.
+Consider an editor that lists lakehouses and then reads a CSV. It makes this trip twice. The first time it asks for permission to list items through the Fabric API. The second time it requests a Storage token and reads the file from OneLake. A successful list doesn't tell you whether the user can read the file.
 
 ```mermaid
 sequenceDiagram
+    accDescr: After opening an item, the editor requests a delegated token through the host, calls the matching resource and displays the result.
     participant U as User
     participant H as Fabric host
     participant W as Workload (iframe)
@@ -374,7 +365,7 @@ sequenceDiagram
     participant A as Fabric APIs / OneLake
     U->>H: Open the item
     H->>W: Load iframe, bootstrap from manifest
-    W->>H: acquireFrontendAccessToken(scopes)
+    W->>H: acquireFrontendAccessToken({ scopes })
     H->>E: Request delegated resource token
     E-->>H: Resource-scoped token
     H-->>W: Return token to iframe
@@ -383,11 +374,11 @@ sequenceDiagram
     W-->>U: Render the screen
 ```
 
-Use the sequence as a diagnostic map: open, bootstrap, token, call, render. Section 8 shows how to identify the last step that produced evidence without treating one symptom as proof of one cause.
+If the list works and the file read fails, look for the second token request and the response from OneLake. The publisher service hasn't been involved in either data call.
 
-## 3. The manifest package: the contract with Fabric
+### 3. The manifest package: the contract with Fabric
 
-### 3.1 Workload, product, and paired item manifests
+#### 3.1 Workload, product, and paired item manifests
 
 A workload package contains several declarations with different jobs. `WorkloadManifest.xml` defines the workload identity, hosting mode, Entra applications, and service endpoints. `Product.json` holds product-level presentation and support metadata. Each item type then has two files: an XML platform definition and a JSON frontend definition.
 
@@ -408,9 +399,7 @@ Workload/Manifest/
         └── ForecastItem.json
 ```
 
-The build selects and flattens the manifest files into two package segments:
-
-The build flattens those files into the following `.nupkg` payload. NuGet bookkeeping is omitted:
+With `Forecast` in `ITEM_NAMES`, the build flattens the selected files into two segments of the `.nupkg`. This view omits NuGet bookkeeping:
 
 ```text
 BE/
@@ -440,7 +429,7 @@ Do not confuse item-type manifests with an item-instance definition:
 
 The item-definition API represents one instance as parts with `path`, `payload`, and `payloadType`. Workload-owned parts hold functional state, while Fabric can own platform material such as `.platform`. Those parts are not the XML/JSON item-type manifest pair. See the [item-definition contract](https://github.com/MicrosoftDocs/fabric-docs/blob/ae59e7adae05c1a99d9c4a9505e382d774859bd0/docs/extensibility-toolkit/how-to-store-item-definition.md#L14-L43).
 
-A simplified frontend-hosting manifest looks like this. It omits required fields, so start from the current starter-kit manifest:
+This example follows the [starter's frontend manifest](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/Workload/Manifest/WorkloadManifest.xml). Substitute your application ID and endpoint at build time:
 
 ```xml
 <WorkloadManifestConfiguration SchemaVersion="2.0.0">
@@ -448,11 +437,14 @@ A simplified frontend-hosting manifest looks like this. It omits required fields
     <Version>1.0.0</Version>
     <RemoteServiceConfiguration>
       <CloudServiceConfiguration>
+        <Cloud>Public</Cloud>
         <AADFEApp><AppId>00000000-0000-0000-0000-000000000000</AppId></AADFEApp>
+        <EnableSandboxRelaxation>false</EnableSandboxRelaxation>
         <Endpoints>
           <ServiceEndpoint>
             <Name>Frontend</Name>
             <Url>https://your-frontend.example.com</Url>
+            <IsEndpointResolutionService>false</IsEndpointResolutionService>
           </ServiceEndpoint>
         </Endpoints>
       </CloudServiceConfiguration>
@@ -465,9 +457,9 @@ Package limits affect item count, asset count and size, `Product.json`, and item
 
 The package declares what Fabric needs to load and present the workload. It does not contain the running frontend or backend, which remain at the declared publisher endpoints. Every upload needs a package version Fabric has not seen before.
 
-### 3.2 Identity and naming
+#### 3.2 Identity and naming
 
-The workload name is the identifier Fabric uses to register the workload, and its form is a decision about distribution that you make early, because it is baked into the package. The current [publishing overview](https://github.com/MicrosoftDocs/fabric-docs/blob/a929e26060592bc75c59daee88dccd30a47f9d6f/docs/extensibility-toolkit/publishing-overview.md#L15-L73) defines the internal and cross-tenant scenarios.
+Choose the audience before you name the workload. Fabric uses that name to register the package. The [publishing overview](https://github.com/MicrosoftDocs/fabric-docs/blob/a929e26060592bc75c59daee88dccd30a47f9d6f/docs/extensibility-toolkit/publishing-overview.md#L15-L73) distinguishes these two cases.
 
 | Aspect | `Org.[Name]` (internal) | `[Publisher].[Workload]` (cross-tenant) |
 |---|---|---|
@@ -477,42 +469,40 @@ The workload name is the identifier Fabric uses to register the workload, and it
 | Publishing requirements | General hosting, manifest, identity, and tenant requirements | General, workload, item, attestation, support, and public-review requirements |
 | Commercial setup | Not required for an internal workload | Microsoft Marketplace SaaS offer required for Preview and GA |
 | Publisher identity | Verified domain | Verified domain plus Microsoft verified publisher requirements |
-| Name length | No separate limit established by the cited publishing overview | Workload portion at most 32 characters |
+| Name length | Up to 32 characters after `Org.` | Up to 32 characters after the publisher prefix |
 
-A publisher name is reserved permanently when it is confirmed during the first upload. The publishing tenant is fixed as well. Treat that confirmation as a product decision, not a temporary test value. Moving later from an `Org.*` identity to a publisher identity affects the package, application registrations, endpoints, documentation, and installed tenants, so plan the public naming path before customers depend on the internal one.
+The [manifest reference](https://learn.microsoft.com/en-us/fabric/extensibility-toolkit/manifest-workload) calls the suffix `WorkloadId`. For cross-tenant publication, confirming the first upload permanently reserves the full workload name in the publishing tenant. Check both before confirming. Moving later from `Org.*` to a publisher identity affects the package, application registrations, endpoints and installed tenants.
 
-## 4. Identity and access with Microsoft Entra
+### 4. Identity and access with Microsoft Entra
 
-### 4.1 Delegated frontend tokens and backend OBO
+#### 4.1 Delegated frontend tokens and backend OBO
 
-The workload client exposes one acquisition method, but it does not produce one universal bearer token. The frontend calls `acquireFrontendAccessToken` with the scopes for a specific resource. The documented result object exposes the bearer value through its `token` property. Fabric APIs, OneLake Storage, Microsoft Graph, and a publisher API have different audiences, so each needs a token requested for its own scopes.
+The frontend calls `acquireFrontendAccessToken` with scopes for one resource. The [SDK](https://learn.microsoft.com/en-us/fabric/extensibility-toolkit/authentication-javascript-api) returns an object. Its `token` property holds the bearer string. Fabric REST, OneLake Storage, Microsoft Graph and the publisher's API each expect their own audience.
 
-The client below shows resource-specific acquisition. Consent handling, retries, caching, and resource authorization remain application concerns.
+Keep the URL and scopes together. For example, this call can list workspaces, but its token cannot read `Files/sites.csv` from OneLake. Keep the destination under application control rather than accepting an arbitrary URL from the item definition.
 
 ```ts
-import { WorkloadClientAPI } from "@ms-fabric/workload-client";
+import type { WorkloadClientAPI } from "@ms-fabric/workload-client";
 
-export async function callResource(
-  client: WorkloadClientAPI,
-  url: string,
-  scopes: string[],
-): Promise<unknown> {
-  const tokenResult = await client.auth.acquireFrontendAccessToken({ scopes });
-  const res = await fetch(url, {
+export async function listWorkspaces(client: WorkloadClientAPI) {
+  const tokenResult = await client.auth.acquireFrontendAccessToken({
+    scopes: ["https://api.fabric.microsoft.com/Workspace.Read.All"],
+  });
+  const res = await fetch("https://api.fabric.microsoft.com/v1/workspaces", {
     headers: { Authorization: `Bearer ${tokenResult.token}` },
   });
-  if (!res.ok) throw new Error(`Resource call ${res.status}`);
+  if (!res.ok) throw new Error(`List workspaces: ${res.status}`);
   return res.json();
 }
 ```
 
-That token is a delegated frontend token. It represents the signed-in user for the requested resource and scopes. The frontend does not receive the user's password, but it does receive an access token and can send it to the target service. If the target is a publisher backend, the publisher now handles that token and must protect it accordingly.
+This returns one page. Follow the [continuation token](https://learn.microsoft.com/en-us/rest/api/fabric/core/workspaces/list-workspaces) for longer lists. The token in the request header represents the signed-in user; Fabric still limits the result to workspaces the user can access.
 
 On-behalf-of (OBO) has a narrower meaning. It is the backend exchange in which a remote service accepts a user's subject token and obtains a new token for another resource. Do not call the frontend token itself an OBO token, and do not forward a Fabric token to OneLake or another API with a different audience.
 
-### 4.2 Entra applications, scopes, and service identities
+#### 4.2 Entra applications, scopes, and service identities
 
-Every workload uses Entra application registrations. `Fabric.Extend` remains mandatory. The exact setup then depends on the hosting mode. The current frontend-hosting setup configures the `/close` redirect and workload sign-in redirects for both Fabric and Power BI portal domains. A remote backend adds its own application, exposed scopes, preauthorization, and OBO or service-to-service configuration. Follow the setup script and current authentication guidance rather than copying one redirect list between modes.
+The frontend app needs `Fabric.Extend` under Power BI Service. Configure the `/close` redirect and the portal sign-in redirects for the hosting mode you use. Grant the additional delegated permissions for each API the editor calls. A remote workload backend has its own app registration, scopes and preauthorization. Check the [authentication guidelines](https://learn.microsoft.com/en-us/fabric/extensibility-toolkit/authentication-guidelines) and the setup script for your version.
 
 Define narrow scopes for a publisher API, such as separate read and write operations, and validate them on the server. The following dependency illustrates a single-tenant internal API. A cross-tenant service also needs an issuer and tenant-validation strategy. Do not reuse a fixed-tenant validator for public distribution.
 
@@ -521,7 +511,7 @@ Token version determines the audience contract. For a v2 access token, `aud` is 
 The validator below is deliberately single-tenant and v2-specific. A production service also needs tenant policy, resource authorization, key-cache behavior, telemetry, and security review.
 
 ```python
-# auth.py - validate a Fabric/Entra bearer token in a Python backend.
+# auth.py: delegated access to this publisher API, not to Fabric REST.
 import os
 import jwt                      # PyJWT
 from jwt import PyJWKClient
@@ -536,21 +526,24 @@ JWKS_URL = f"https://login.microsoftonline.com/{TENANT_ID}/discovery/v2.0/keys"
 _jwks = PyJWKClient(JWKS_URL)                   # caches signing keys
 
 def require_scope(required: str):
-    def dependency(authorization: str = Header(...)) -> dict:
-        if not authorization.startswith("Bearer "):
-            raise HTTPException(401, "Missing bearer token")
-        token = authorization.split(" ", 1)[1]
+    def dependency(authorization: str = Header(default="")) -> dict:
+        scheme, _, token = authorization.partition(" ")
+        if scheme.lower() != "bearer" or not token.strip():
+            raise HTTPException(401, "Missing bearer token", headers={"WWW-Authenticate": "Bearer"})
         try:
             signing_key = _jwks.get_signing_key_from_jwt(token).key
             claims = jwt.decode(
                 token, signing_key, algorithms=["RS256"],
                 audience=API_CLIENT_ID, issuer=ISSUER,
+                options={"require": ["exp", "tid", "oid"]},
             )
+        except jwt.PyJWKClientConnectionError as exc:
+            raise HTTPException(503, "Signing keys unavailable") from exc
         except jwt.PyJWTError as exc:
-            raise HTTPException(401, "Invalid bearer token") from exc
+            raise HTTPException(401, "Invalid bearer token", headers={"WWW-Authenticate": "Bearer"}) from exc
         scopes = claims.get("scp", "").split()
-        if claims.get("ver") != "2.0":
-            raise HTTPException(401, "Unexpected token version")
+        if claims.get("ver") != "2.0" or claims["tid"] != TENANT_ID:
+            raise HTTPException(401, "Unexpected issuer or version", headers={"WWW-Authenticate": "Bearer"})
         if required not in scopes:
             raise HTTPException(403, "Required scope is missing")
         return claims
@@ -567,7 +560,7 @@ app = FastAPI()
 
 @app.get("/forecasts")
 def list_forecasts(claims: dict = Depends(require_scope("data.read"))):
-    user = claims.get("oid")     # the signed-in user's object id
+    user = claims["oid"]
     return {"user": user, "forecasts": []}
 ```
 
@@ -586,51 +579,55 @@ Three identities may therefore appear in one product: the signed-in user represe
 
 ---
 
-# Develop
+## Develop
 
 > **Key takeaways**
 >
-> - The Dev Server serves the workload from localhost and the Dev Gateway lets the Fabric portal render it.
+> - Dev Server hosts the local frontend. Dev Gateway registers the development instance with Fabric.
 > - An item combines a control-plane definition, a frontend experience, and explicit integrations with Fabric and data services.
-> - The repository's AI guidance can scaffold repeatable work, but it is versioned project guidance rather than a product CLI or a source of truth.
-> - Diagnose by reading one boundary at a time: token, manifest, gateway, iframe.
+> - Check generated code against the installed SDK. A plausible method name can hide a wrong argument list.
+> - If an item fails to open, compare its requests with Hello World in the same workspace.
 
-## 5. The toolkit and the development environment
+### 5. The toolkit and the development environment
 
-### 5.1 The starter kit, setup script, and Entra applications
+#### 5.1 The starter kit, setup script, and Entra applications
 
-Clone the starter kit, then run its setup from `scripts/Setup`:
+Run this in PowerShell 7 from the directory where you keep your projects. The checkout matches the scripts described in Appendix B. Replace `Org.YourWorkload` with your internal workload name.
 
 ```powershell
 git clone https://github.com/microsoft/fabric-extensibility-toolkit
-cd fabric-extensibility-toolkit/scripts/Setup
-pwsh ./SetupWorkload.ps1 -WorkloadName "Org.YourWorkload"
+cd fabric-extensibility-toolkit
+git switch --detach dacab1b391d03010ba61a0446126d05515c487f0
+cd scripts/Setup
+./SetupWorkload.ps1 -WorkloadName "Org.YourWorkload"
+cd ../..
 ```
 
-The setup creates or reuses the Entra applications and writes the local environment. Dev Gateway handles routing, not identity, so the workload still requests real delegated tokens. Appendix B lists every parameter and the known issue in the pinned package-build handoff.
+Setup creates or reuses the Entra registration and writes local configuration. Check that the workspace and frontend app IDs match your choices. Create a working branch with `git switch -c my-workload` before making your own commits. Keep environment files out of Git.
 
-### 5.2 Dev Server, Dev Gateway, and the Hello World checkpoint
+#### 5.2 Dev Server, Dev Gateway, and the Hello World checkpoint
 
 Two long-running processes drive local development. Dev Server hosts the SPA and development manifests. Dev Gateway registers the local instance and points Fabric to Dev Server.
 
-Start Dev Server in the first terminal:
+Open two PowerShell 7 terminals at the toolkit root. Start Dev Server in the first:
 
 ```powershell
 cd scripts/Run
-pwsh ./StartDevServer.ps1
+./StartDevServer.ps1
 ```
 
 Start Dev Gateway in the second:
 
 ```powershell
 cd scripts/Run
-pwsh ./StartDevGateway.ps1
+./StartDevGateway.ps1
 ```
 
 Appendix B records the script parameters and the Linux login flag.
 
 ```mermaid
 flowchart LR
+    accDescr: Dev Gateway registers the local instance. The Fabric portal loads its iframe from Dev Server.
     DEV["Your machine"]
     subgraph LOCAL["Localhost"]
         direction TB
@@ -644,38 +641,40 @@ flowchart LR
     PORTAL ==>|"renders the iFrame from"| T1
     style DEV fill:#6e5494,stroke:#553c7b,color:#ffffff
     style LOCAL fill:#e8f6ec,stroke:#2ea44f,color:#1b7a37
-    style T1 fill:#2ea44f,stroke:#1b7a37,color:#ffffff
-    style T2 fill:#0d9488,stroke:#0a6b62,color:#ffffff
+    style T1 fill:#247a47,stroke:#1b6b42,color:#ffffff
+    style T2 fill:#0d8078,stroke:#0a6b62,color:#ffffff
     style PORTAL fill:#1565c0,stroke:#0d47a1,color:#ffffff
 ```
 
-Current setup guidance names three tenant settings:
+Under **OneLake catalog > Govern > Configurations > Tenant settings**, the [setup guide](https://learn.microsoft.com/en-us/fabric/extensibility-toolkit/setup-guide) names three settings:
 
 1. **Capacity admins and contributors can add and remove additional workloads**
 2. **Workspace admins can develop partner workloads**
 3. **Users can see and work with additional workloads not validated by Microsoft**
 
-Each developer also enables personal **Fabric Developer Mode**. The workspace must use a supported F, P, or Trial capacity. In current Chromium-based browsers, Local Network Access can block the portal-to-localhost call, so check that permission when both processes are healthy but the item stays blank.
+The separate [preview setting for workspace admins to add and remove workloads](https://learn.microsoft.com/en-us/fabric/admin/service-admin-portal-additional-workloads) controls installation in a workspace, not the development switch. Each developer also enables personal **Fabric Developer Mode**. Use a supported F, P, or Trial capacity. In Chromium browsers, check Local Network Access if both processes are healthy but the portal can't reach localhost.
 
 Prove the environment with the Hello World item before adding your own type. If Hello World opens, the gateway and portal path works. If it does not, inspect the tenant settings, personal developer mode, browser local-network permission, capacity, environment files, and both terminal processes.
 
-## 6. Building an item: editor, data, and capabilities
+### 6. Building an item: editor, data, and capabilities
 
-### 6.1 The item, its editor, and how it surfaces
+#### 6.1 The item, its editor, and how it surfaces
 
-A new item type starts from the generator in `scripts/Setup`. `ItemName` names the new type, while optional `srcItemName` selects the source item and defaults to `HelloWorld`:
+From the toolkit root in a new PowerShell 7 terminal, copy the `HelloWorld` item. `ItemName` takes the base name, without the `Item` suffix:
 
 ```powershell
 cd scripts/Setup
-pwsh ./CreateNewItem.ps1 -ItemName "Forecast" -srcItemName "HelloWorld"
+./CreateNewItem.ps1 -ItemName "Forecast" -srcItemName "HelloWorld"
 ```
 
-The result is a copied item structure. Update `ITEM_NAMES`, `Product.json`, the locale entries, and `App.tsx` before opening it in Fabric. Appendix B keeps the exact script contract.
+Check `Workload/Manifest/items/ForecastItem/` for the XML and JSON pair. Add `Forecast` to `ITEM_NAMES` in each environment you build, register the item in `Product.json`, and supply the locale strings and icon. In `App.tsx`, match the editor path from the JSON exactly, including case. The [generator's last steps](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Setup/CreateNewItem.ps1#L157-L192) are instructions for you, not edits the script makes.
 
-The starter kit gives you a definition model, editor, views, and ribbon actions. Keep the definition compact:
+At this revision, the [copy step](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Setup/CreateNewItem.ps1#L147-L156) looks for `HelloWorldItem-icon.png`, but the [starter assets](https://github.com/microsoft/fabric-extensibility-toolkit/tree/dacab1b391d03010ba61a0446126d05515c487f0/Workload/Manifest/assets/images) use `HelloWorldItem_Icon.png`. Supply `ForecastItem_Icon.png` or adjust the JSON to match your file. Rebuild and check that exact path under `FE/assets/images/`.
+
+Keep the forecast definition compact:
 
 ```ts
-// ForecastItemDefinition.ts - compact, human-readable control-plane configuration.
+// ForecastItemDefinition.ts
 export interface ForecastItemDefinition {
   horizonDays: number;
   sourceItemId?: string;
@@ -691,43 +690,59 @@ export const DEFAULT_FORECAST: ForecastItemDefinition = {
 Fabric provides the item creation surface. The editor route maps the Fabric item identifier to your component:
 
 ```tsx
-// App.tsx - register the editor route so the host's navigation matches a component.
-<Route path="/forecast-editor/:itemObjectId">
+<Route path="/ForecastItem-editor/:itemObjectId">
   <ForecastItemEditor workloadClient={workloadClient} />
 </Route>
 ```
 
-The starter kit updates definition parts through the item CRUD API. Verify the exact types in the installed SDK:
+For an existing item, read its definition before writing. The editor owns `forecast.json`. Another component may own a different part, and Fabric may supply `.platform`. Replacing the entire collection with one file would discard the rest. This example uses the [3.1.1 SDK declarations](https://cdn.jsdelivr.net/npm/@ms-fabric/workload-client@3.1.1/src/workload-client.d.ts) and assumes a small, validated definition:
 
 ```ts
-import { WorkloadClientAPI } from "@ms-fabric/workload-client";
-import { ForecastItemDefinition } from "./ForecastItemDefinition";
+import { PayloadType, type WorkloadClientAPI } from "@ms-fabric/workload-client";
+import type { ForecastItemDefinition } from "./ForecastItemDefinition";
 
 export async function saveForecast(
   client: WorkloadClientAPI, itemId: string, def: ForecastItemDefinition,
 ) {
-  const parts = serializeDefinition(def);
-  await client.itemCrud.updateItemDefinition(itemId, parts);
+  const { definition } = await client.itemCrud.getItemDefinition({ itemId });
+  const path = "forecast.json";
+  const parts = definition.parts ?? [];
+  if (parts.filter(p => p.path === path).length > 1) {
+    throw new Error("Duplicate forecast definitions. No changes saved.");
+  }
+  const bytes = new TextEncoder().encode(JSON.stringify(def));
+  const part = {
+    path,
+    payloadType: PayloadType.InlineBase64,
+    payload: btoa(String.fromCharCode(...bytes)),
+  };
+  await client.itemCrud.updateItemDefinition({
+    itemId,
+    payload: {
+      definition: { ...definition, parts: [...parts.filter(p => p.path !== path), part] },
+    },
+  });
 }
 ```
 
-The exact argument shape belongs to the installed SDK. The example shows the boundary rather than replacing that typed contract. For the type to appear in the portal, the item XML, item JSON, product metadata, locale entries, routes, and packaged assets must agree. A sensitivity label is not automatically applied simply because the item uses the standard creation surface.
+Set the horizon to seven days, save, close the item and reopen it. Decode `forecast.json` as Base64 and then UTF-8. You should see `horizonDays: 7`, the original format and all unrelated parts. Base64 is a transport encoding. Anyone who can read the part can recover its contents.
 
-Keep one development item open while Dev Server watches the frontend. That gives you a short edit-and-refresh loop without creating a new item for every UI change.
+This example assumes a single editor. [FabricPRA's save path](https://github.com/fredgis/FabricPRA/blob/65d7cf06d07796aa7f699e3ab19a4bddee9d7a3a/Workload/Frontend/src/clients/FabricGateway.ts#L220-L254) also checks the plan revision before writing and reads it back afterwards. That catches stale edits, but two writers can still race between read and write. Decide how to resolve a conflict before sharing the item.
 
-### 6.2 Separating item definitions from OneLake data
+#### 6.2 Separating item definitions from OneLake data
 
 A workload often needs data from OneLake. Keep the data source behind a function so the screen does not care whether development uses seed data or a real file. Request a Storage-scoped delegated token for OneLake. Do not reuse a Fabric API token with a different audience.
 
 In the browser, the frontend reads a OneLake file with the user's Storage-scoped token:
 
 ```ts
-// Read a CSV from OneLake in the frontend, as the signed-in user.
+import type { WorkloadClientAPI } from "@ms-fabric/workload-client";
+
 export async function readSitesCsv(
   client: WorkloadClientAPI, workspaceId: string, lakehouseId: string,
 ): Promise<string> {
   const tokenResult = await client.auth.acquireFrontendAccessToken({
-    scopes: ONELAKE_STORAGE_SCOPES,
+    scopes: ["https://storage.azure.com/user_impersonation"],
   });
   const url =
     `https://onelake.dfs.fabric.microsoft.com/${workspaceId}/` +
@@ -740,7 +755,9 @@ export async function readSitesCsv(
 }
 ```
 
-When the work belongs on a server, the backend normally exchanges the incoming user token through OBO for a OneLake token. The reader below assumes that exchange has already happened. Production code also needs retries, streaming, and large-file handling:
+Use the workspace and lakehouse GUIDs, not display names, in this URL. Compare the [two scope sets in FabricPRA](https://github.com/fredgis/FabricPRA/blob/65d7cf06d07796aa7f699e3ab19a4bddee9d7a3a/Workload/Frontend/src/clients/FabricClient.ts#L86-L106): the Storage scope is for file access, while Fabric scopes cover item operations.
+
+If your backend reads the file for the user, exchange a token issued to that backend for a Storage token through OBO. The reader below assumes that exchange has already happened. It loads a small CSV into memory. For larger inputs, stream or partition the data and handle retries.
 
 ```python
 # onelake.py - read a OneLake CSV in a Python backend, as the calling user.
@@ -759,17 +776,27 @@ def read_sites(onelake_token: str, workspace_id: str, lakehouse_id: str) -> pd.D
 
 The item definition can hold small settings such as a horizon, a source item identifier, and a schema version. It should not contain copied table data, large results, secrets, or opaque binary state. Those belong in OneLake or a publisher store with an explicit data-governance model.
 
-### 6.3 Remote jobs, lifecycle events, and other capabilities
+#### 6.3 Remote jobs, lifecycle events, and other capabilities
 
-A settings dialog, About page, localization, catalog metadata, and monitoring integration each require their own manifest or frontend work. Add only the capabilities you implement and test.
+When someone clicks **Run**, first identify the item that owns the job. It may be a notebook, even if the button sits in your custom editor.
 
-A remote job is declared through the item manifest. Fabric schedules and monitors it, while the publisher endpoint executes the work and reports status. Cancellation, retry, detail views, and Recent Runs need additional declarations or handlers. The exact job route still differs across first-party samples, so confirm it for the intended publication stage. Appendix A covers capabilities, and Appendix B covers the remote-hosting script.
+| Who runs the work? | What the editor or platform calls | Where to check the result |
+|---|---|---|
+| Fabric, on an existing notebook | The editor uses the notebook ID with the [item job API](https://learn.microsoft.com/en-us/rest/api/fabric/core/job-scheduler/run-on-demand-item-job) or the [notebook execution API](https://learn.microsoft.com/en-us/rest/api/fabric/notebook/background-jobs/run-on-demand-notebook) | The notebook's job instance and execution history |
+| The publisher, on behalf of a custom item | Fabric calls a remote endpoint for a job declared in the item's XML | The publisher's job state and the configured Fabric monitoring views |
+| A publisher API called directly by the browser | The editor sends a request such as GreenGrid's `POST /score` | The API response or a publisher-specific job ID |
 
-The Python below shows execution logic, not the Fabric remote-job protocol. Its in-memory status store is unsuitable for production:
+[FabricPRA's manifest](https://github.com/fredgis/FabricPRA/blob/65d7cf06d07796aa7f699e3ab19a4bddee9d7a3a/Workload/Manifest/WorkloadManifest.xml#L1-L20) declares `FERemote`. Its [run and schedule methods](https://github.com/fredgis/FabricPRA/blob/65d7cf06d07796aa7f699e3ab19a4bddee9d7a3a/Workload/Frontend/src/clients/FabricGateway.ts#L446-L462) target the **notebook ID**, not the recovery plan ID. The plan describes the selection. The Spark notebook copies the selected files and Delta snapshots to Azure Data Lake Storage Gen2. Account for that destination in your data flow even though no publisher job service handles the copy.
+
+A `202 Accepted` response means Fabric accepted the run. Keep the job instance reference from `Location`, observe `Retry-After` before polling and wait for a terminal state before reporting success. A [schedule](https://learn.microsoft.com/en-us/rest/api/fabric/core/job-scheduler/create-item-schedule) is a separate resource. Test what happens to it when someone changes or removes the notebook linked to the plan.
+
+For a custom remote job, declare `<JobScheduler>` on the item and implement the publisher endpoint. Fabric schedules and monitors the job; your service runs it. Cancellation, retry, detail views and Recent Runs need their own declarations or handlers. The conflicting callback routes in Appendix F concern calls **from** Fabric to that service, not the REST URLs an editor uses to start a notebook.
+
+Here is a local simulation of a worker and its status store. It doesn't implement Fabric callbacks or authentication. A process restart loses the jobs, and other workers can't see this dictionary.
 
 ```python
-# jobs.py - a server-side job the workload starts and polls.
-from fastapi import FastAPI, BackgroundTasks
+# jobs.py
+from fastapi import FastAPI, BackgroundTasks, HTTPException, Query
 from uuid import uuid4
 
 app = FastAPI()
@@ -784,7 +811,7 @@ def run_forecast(job_id: str, horizon_days: int) -> None:
     _status[job_id] = {"state": "succeeded", "progress": 100}
 
 @app.post("/jobs/forecast")
-def start(horizon_days: int, tasks: BackgroundTasks) -> dict:
+def start(tasks: BackgroundTasks, horizon_days: int = Query(gt=0, le=365)) -> dict:
     job_id = str(uuid4())
     _status[job_id] = {"state": "queued", "progress": 0}
     tasks.add_task(run_forecast, job_id, horizon_days)
@@ -792,138 +819,127 @@ def start(horizon_days: int, tasks: BackgroundTasks) -> dict:
 
 @app.get("/jobs/{job_id}")
 def status(job_id: str) -> dict:
-    return _status.get(job_id, {"state": "unknown"})
+    if job_id not in _status:
+        raise HTTPException(404, "Job not found")
+    return _status[job_id]
 ```
 
-Remote lifecycle notifications extend beyond create, update, and delete. Current guidance covers soft delete, hard delete, and restore. If `OnDelete` is enabled, the publisher must also implement restoration handling, and delete notifications may arrive without a subject token. Create, update, or restore can be rejected in documented cases. Deletion cannot be blocked. Treat these operations as a durable service contract, not a frontend callback.
+Remote lifecycle notifications cover creation, updates, soft and hard deletion, and restore. If you enable `OnDelete`, implement restore as well. A delete may arrive without a subject token. The publisher can reject create, update or restore in the cases documented in Appendix A, but can't block deletion. Make cleanup safe to repeat and keep enough state to restore a soft-deleted item.
 
-## 7. Developing with AI assistance
+### 7. Developing with AI assistance
 
-The toolkit repository includes context files, task procedures, Copilot instructions, and an `@fabric` agent. They help an assistant navigate the project, but the checked-out SDK types, manifests, scripts, and current Microsoft Learn pages remain the contracts to verify.
+Copying the Hello World editor is a reasonable task for a coding assistant. Choosing which customer data to send to a publisher is a decision for the team that operates the product.
 
-> **Stable concept: AI output is a proposal, not platform truth.**
+> Ask for a change you can check. An editor that compiles can still point to the wrong route.
 
-Use a short reviewable workflow:
-
-| Step | Developer action | Expected result |
+| Step | What to ask for | What to inspect |
 |---|---|---|
-| Frame | State the item, user task, affected boundary, and non-goals | A bounded implementation task |
-| Ground | Point to repository instructions, current SDK types, scripts, and Microsoft Learn | The agent names the contracts it will use |
-| Bound | Limit files, tools, permissions, and allowed side effects | A reviewable change rather than a repository-wide rewrite |
-| Review | Inspect the diff, data flows, scopes, error behavior, and generated assumptions | Product and security decisions remain human-owned |
-| Verify | Run the four gates below and record the evidence | A result that can be accepted or rejected |
+| Frame | Let the operator change the forecast horizon | One setting with a default and validation |
+| Ground | Use the installed SDK and the checked-out generator | The actual `updateItemDefinition` signature and the route in the item JSON |
+| Bound | Leave app registrations and tenant settings alone | File list and permission diff |
+| Review | Show the part that changes on save | Other definition parts survive a round trip |
+| Verify | Build, then reopen a saved forecast in a test workspace | The saved value, plus a clear error when the user cannot save |
 
-The four gates are straightforward: check the SDK method and type, confirm that every manifest and route agrees, run the real build scripts, then open the item in Fabric and exercise its identity and error paths.
-
-### 7.1 Repository guidance: useful, mutable, and versioned
+#### 7.1 Repository guidance: useful, mutable, and versioned
 
 The `.ai/` files explain the platform, project structure, and common tasks. They are guidance, not executable product commands. If an instruction names a command that the repository does not ship, use the actual script or documented API. Appendix C contains the file map and authority order.
 
-### 7.2 The Copilot agent and the optional community UX MCP
+#### 7.2 The Copilot agent and the optional community UX MCP
 
-Ask for a bounded repository change and name the expected verification:
+In a client that supports the toolkit's `@fabric` agent, try a request like this:
 
 ```text
-@fabric create a Forecast item type with a horizon setting.
-Use the current item generator and manifest pair, update localization and routes,
-then run Dev Server and Dev Gateway and verify the item opens in Fabric.
+@fabric Create a Forecast item from HelloWorld. Give it a horizon in days.
+Update the manifest pair, product entry, localization, icon and editor route.
+Keep the existing permissions. Build locally and show me the package contents.
+List the checks that still require my Fabric workspace.
 ```
 
 The agent can scaffold and wire the item, but the developer still owns the data contract, permission model, and user experience. The optional Fabric UX MCP referenced by the toolkit is community-maintained. Its configuration and review points are in Appendix C.
 
-### 7.3 What it generates, and keeping it honest
+#### 7.3 What it generates, and keeping it honest
 
-An agent can scaffold manifests, editor views, routes, locale entries, and token calls. Accept the change only when the item opens through Dev Gateway, the package passes local checks, the frontend requests the right audience, and the diff preserves the intended data and permission boundaries.
+Look for a mistake that a build won't catch. For example, `` `Bearer ${tokenResult}` `` is legal JavaScript, but the SDK returns an object. The header needs `tokenResult.token`. Check the request with a test double, then use a test workspace to confirm the editor opens, saves and handles a denied request. Record which checks actually ran.
 
-## 8. Diagnostics and debugging
+### 8. Diagnostics and debugging
 
-A workload is a chain of boundaries. Diagnose it from observed requests, responses, and browser errors rather than from symptom shortcuts.
+The item opens, the spinner disappears and the table is empty. Before changing the query, check whether the browser sent one. A blocked iframe, a rejected token and a valid response with zero rows need different fixes.
 
-### 8.1 Reading the chain, and the token and manifest boundaries
+#### 8.1 Reading the chain, and the token and manifest boundaries
 
-The reference path is the one Hello World proved: Dev Server, Dev Gateway, the Fabric host, and the iframe. Use it as a comparison, not a verdict. If Hello World opens, the local path is more likely to be healthy, but the new item can still fail in routing, manifests, JavaScript, identity, authorization, transport, or data access.
+Open Hello World in the same workspace. If both editors are blank, inspect Dev Server, Dev Gateway and the browser's network permissions. If only Forecast is blank, compare the route in the packaged JSON with the one registered in `App.tsx`. Look for the first failed asset request or JavaScript error.
 
-For token failures, confirm scopes, audience, tenant and issuer policy, expiry, and the represented identity. Log the validation category on the server without logging the token or personal data:
+For a request to your own API, log the validation category on the server without logging the token or personal data. Add this helper to `auth.py` from section 4.2. Keep the issuer, audience and required claims unchanged:
 
 ```python
-# Log validation detail server-side; return a generic error to the caller.
 import logging
 
 logger = logging.getLogger("workload.auth")
 
-try:
-    claims = jwt.decode(token, signing_key, algorithms=["RS256"],
-                        audience=AUDIENCE, issuer=ISSUER)
-except jwt.ExpiredSignatureError:
-    logger.info("token expired")
-    raise HTTPException(401, "Invalid bearer token")
-except jwt.InvalidAudienceError:
-    logger.warning("token audience mismatch")
-    raise HTTPException(401, "Invalid bearer token")
-except jwt.InvalidIssuerError:
-    logger.warning("token issuer rejected")
-    raise HTTPException(401, "Invalid bearer token")
+def record_rejection(exc: jwt.PyJWTError) -> None:
+    reason = {
+        jwt.ExpiredSignatureError: "expired",
+        jwt.InvalidAudienceError: "wrong audience",
+        jwt.InvalidIssuerError: "unexpected issuer",
+    }.get(type(exc), "invalid token")
+    logger.warning("access token rejected: %s", reason)
 ```
 
-The manifest boundary turns on declarations agreeing across `WorkloadManifest.xml`, `Product.json`, the paired item files, locale entries, routes, and assets. `BuildManifestPackage.ps1 -ValidateFiles $true` performs local XML and XSD checks while building the package. The separate publishing validator runs against a workload already published to a tenant and does not guarantee Microsoft approval. Treat these as two different gates.
+Call `record_rejection(exc)` inside the `except jwt.PyJWTError` block before returning 401. For a 403 from this sample, check `scp` first. In a deployed API, also check the caller's access to the particular item. A browser CORS error may hide the HTTP response altogether.
 
-Use one discriminating test at a time:
+For a missing item type, inspect the package. `BuildManifestPackage.ps1 -ValidateFiles $true` checks XML against the schemas. It can't tell you whether a user can open the editor. The publishing validator runs later, against a workload already in a tenant. Neither check constitutes Microsoft approval. Appendix E lists the next test for each symptom.
 
-1. Record the observable signal: HTTP status, console error, missing request, empty response, or stale UI state.
-2. List the boundaries that can produce that signal.
-3. Choose a test that changes one hypothesis and define the expected observation.
-4. Use the result to select the next boundary instead of changing several layers together.
-
-Appendix E provides the symptom, plausible causes, first test, expected observation, and next step for the common paths.
-
-### 8.2 The Dev Gateway, the iframe boundary, and correlation
+#### 8.2 The Dev Gateway, the iframe boundary, and correlation
 
 Dev Gateway registers the local workload and points Fabric at Dev Server. It does not provide identity. While it is connected, the local workload can take precedence over an uploaded version for the configured workspaces. A blocked browser local-network permission can look like a stopped gateway, so test both before changing application code.
 
 Use the host SDK and keep loading, empty, and error states distinct:
 
 ```tsx
-// Keep loading, empty, and failed requests distinct.
-if (error)   return <MessageBar intent="error">Could not load: {error}</MessageBar>;
-if (!data)   return <Spinner label="Loading..." />;
-if (data.length === 0) return <EmptyState title="Nothing here yet" />;
-return <DataGrid rows={data} />;
+if (error) return <MessageBar intent="error">Could not load sites. Check the source and retry.</MessageBar>;
+if (!data) return <Spinner label="Loading sites..." />;
+if (data.length === 0) return <p>No sites match this filter. Clear it to see all sites.</p>;
+return <SiteGrid rows={data} />;
 ```
 
-Fabric-initiated operations can carry `ActivityId` and `RequestId`. Propagate them when present. Browser calls created by workload code need their own correlation:
+Fabric-initiated operations can carry `ActivityId` and `RequestId`. Record them when present. A browser request may carry neither, so give it a local trace ID. Pass that ID to your downstream client if the operation continues in another service:
 
 ```python
 # Propagate documented Fabric correlation IDs without logging request data.
 import logging
 from fastapi import Request
+from uuid import uuid4
 
 logger = logging.getLogger("workload")
 
 @app.middleware("http")
 async def correlate(request: Request, call_next):
-    activity_id = request.headers.get("ActivityId", "-")
-    request_id = request.headers.get("RequestId", "-")
-    logger.info("request start", extra={"activity_id": activity_id, "request_id": request_id})
+    request.state.trace_id = str(uuid4())
+    fields = {"trace_id": request.state.trace_id,
+              "activity_id": request.headers.get("ActivityId"),
+              "request_id": request.headers.get("RequestId")}
+    logger.info("request start", extra=fields)
     response = await call_next(request)
-    logger.info("request end status=%s", response.status_code,
-                extra={"activity_id": activity_id, "request_id": request_id})
+    logger.info("request end status=%s", response.status_code, extra=fields)
+    response.headers["X-Request-ID"] = request.state.trace_id
     return response
 ```
 
-## 9. Illustration: GreenGrid
+### 9. Illustration: GreenGrid
 
-This is a teaching sample. It isolates the development concepts and deliberately skips production concerns such as a verified domain, a managed identity, and a release pipeline. Read it as a way to see the previous sections in motion, not as a blueprint to copy into production.
+GreenGrid is a fictional vendor. An energy analyst wants to compare five sites without leaving a Fabric workspace. GreenGrid wants to keep its scoring algorithm on its own servers. The interesting decision is which fields the editor sends across that boundary.
 
-Reference implementation: [fredgis/FY27FabricMotion](https://github.com/fredgis/FY27FabricMotion).
+The [original GreenGrid demo](https://github.com/fredgis/FY27FabricMotion/tree/f55cf2b03b44f48d08f62cff6db69d8f26742c8d/src/workloadsdc) includes a TypeScript service with a demo key, a sample CSV and a [workload scaffold](https://github.com/fredgis/FY27FabricMotion/blob/f55cf2b03b44f48d08f62cff6db69d8f26742c8d/src/workloadsdc/workload/README.md#L1-L18). Here we adapt the scoring calculation to Python and use delegated Entra access. The demo client and the Python service use different authentication contracts. Don't put an API key in the browser bundle.
 
-### 9.1 What GreenGrid is
+#### 9.1 What GreenGrid is
 
-GreenGrid Analytics is a fictional ISV and software development company. Its product scores the sustainability of customer sites from energy use and renewable mix. The source data lives in the customer's OneLake, while GreenGrid's scoring logic remains in an Entra-protected SaaS API. The workload reads the approved fields, sends them to that API, and renders the returned scores inside Fabric.
+In this version, the editor reads `Files/sites.csv` from the customer's lakehouse. It sends the site ID, name, city, energy use and renewable percentage to GreenGrid's `/score` endpoint. The API returns a score and a tier for each site, along with a portfolio summary.
 
-That API call is a real publisher boundary. Selected site data leaves Fabric and reaches GreenGrid's service, so the product must document the fields it sends, where they are processed, how long they are retained, and which subprocessors are involved. The example keeps the payload small, but it does not pretend that an external scoring call leaves all data inside the tenant.
+The original CSV stays in OneLake, but those five fields leave the tenant. Only the two measurements affect the score. In a deployment where site names and locations are sensitive, keep them in the editor and join the scores back by an opaque ID. Document the fields, processing location, retention period and subprocessors for the design you ship.
 
 ```mermaid
 flowchart LR
+    accDescr: The GreenGrid editor reads OneLake site rows, sends selected fields to the scoring API and displays the returned scores.
     OL[("OneLake<br/>customer site data")]
     SA["GreenGrid SaaS<br/>Entra-protected scoring API (Python)"]
     W["GreenGrid workload<br/>the item you build (TypeScript)"]
@@ -932,35 +948,37 @@ flowchart LR
     W -->|"approved site fields"| SA
     SA -->|"scores"| W
     W --> R
-    style OL fill:#0d9488,stroke:#0a6b62,color:#ffffff
+    style OL fill:#0d8078,stroke:#0a6b62,color:#ffffff
     style SA fill:#8957e5,stroke:#6e40c9,color:#ffffff
-    style W fill:#2ea44f,stroke:#1b7a37,color:#ffffff
+    style W fill:#247a47,stroke:#1b6b42,color:#ffffff
     style R fill:#1565c0,stroke:#0d47a1,color:#ffffff
 ```
 
-The split of languages is deliberate. The algorithm is GreenGrid's product and stays on its server. The TypeScript and React frontend runs in the workload iframe. Source data remains in OneLake, while the approved request payload crosses to the scoring service.
+Both figures come from the [demo renderer](https://github.com/fredgis/FY27FabricMotion/tree/f55cf2b03b44f48d08f62cff6db69d8f26742c8d/src/workloadsdc/demo). It draws a Fabric-style shell around the sample data and captures the HTML locally. The images show the intended experience, not a live tenant session.
 
-The result is the GreenGrid Scorecard item shown below, open in a Fabric workspace and scoring five sites for the fictional customer Contoso Energy.
+![GreenGrid demo scorecard for five sites, with a portfolio average of 60 out of 100](assets/greengrid-scorecard.png)
 
-![The GreenGrid Scorecard item open inside Microsoft Fabric](assets/greengrid-scorecard.png)
+*Figure 9.1 · The GreenGrid demo shows the five sites of the fictional Contoso Energy portfolio.*
 
-*Figure 9.1 · The GreenGrid Scorecard, a custom workload item, rendered natively in the Fabric portal. The breadcrumb, the chrome, and the theme belong to Fabric. The screen belongs to GreenGrid.*
+Run the calculation on the [five CSV rows](https://github.com/fredgis/FY27FabricMotion/blob/f55cf2b03b44f48d08f62cff6db69d8f26742c8d/src/workloadsdc/data/sites.csv). Helsinki scores 80, Lisbon 74, Munich 71, Dublin 56 and Warsaw 19. The average is 60 out of 100. Warsaw uses 880 kWh with a 24 percent renewable share. Its efficiency score is 12, so the weighted score is `0.4 × 12 + 0.6 × 24 = 19.2`, rounded to 19 (Tier C).
 
-The numbers on that screen come from the Python service and the seed data used in section 9.3. The portfolio averages 60 out of 100. Helsinki scores 80 and lands in Tier A on an 88 percent renewable mix. Warsaw scores 19 and falls to Tier C on 24 percent. The strip across the top makes the boundary visible: OneLake supplies the approved fields, GreenGrid scores them, and the item renders the result. The experience sits inside Fabric even though the algorithm remains in the publisher's service.
+#### 9.2 The scoring service, in Python
 
-### 9.2 The scoring service, in Python
-
-The SaaS is a small FastAPI service protected by the `require_scope` dependency from section 4.2. It takes a list of sites and returns a score, tier, and portfolio summary. The formula is deliberately simple. The useful part is the authenticated API boundary.
-
-The scoring formula and route are intentionally small. Production adds tenant authorization, rate limits, resilient storage, operational controls, and a complete threat model.
+Save the dependency from section 4.2 as `auth.py` next to `greengrid_saas.py`. Set `TENANT_ID` to the directory GUID and `API_CLIENT_ID` to the scoring API's application ID. Both are read at import time, including during tests. Expose a delegated `score.run` scope, grant it to the frontend and configure the API to receive v2 access tokens. The service below checks that scope. A production API must also check who can submit each portfolio and limit request size and rate.
 
 ```python
-# greengrid_saas.py - the scoring algorithm, owned by GreenGrid, hosted by GreenGrid.
+# greengrid_saas.py
+import os
+from math import floor
 from fastapi import Depends, FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from auth import require_scope
 
 app = FastAPI(title="GreenGrid Scoring")
+if origin := os.getenv("WORKLOAD_ORIGIN"):
+    app.add_middleware(CORSMiddleware, allow_origins=[origin],
+                       allow_methods=["POST"], allow_headers=["Authorization", "Content-Type"])
 
 class Site(BaseModel):
     siteId: str
@@ -970,17 +988,17 @@ class Site(BaseModel):
     renewablePct: float = Field(ge=0, le=100)
 
 class Portfolio(BaseModel):
-    sites: list[Site]
+    sites: list[Site] = Field(min_length=1)
 
 def score_one(site: Site) -> dict:
-    # Efficiency rewards low energy; the green score blends it with renewable share.
     efficiency = max(0.0, 100.0 - site.energyKwh / 10.0)
-    green = round(0.4 * efficiency + 0.6 * site.renewablePct)
+    # Match JavaScript's Math.round for nonnegative scores, including ties.
+    green = floor(0.4 * efficiency + 0.6 * site.renewablePct + 0.5)
     tier = "A" if green >= 75 else "B" if green >= 50 else "C"
-    tip = ("Strong renewable mix" if site.renewablePct >= 80
-           else "Shift load to renewables" if site.renewablePct < 50
-           else "Trim peak consumption")
-    return {**site.model_dump(), "efficiency": round(efficiency),
+    tip = ("Increase renewable sourcing" if site.renewablePct < 40
+           else "Improve energy efficiency" if efficiency < 50
+           else "On track")
+    return {**site.model_dump(), "efficiency": floor(efficiency + 0.5),
             "greenScore": green, "tier": tier, "tip": tip}
 
 @app.get("/health")
@@ -992,26 +1010,20 @@ def score(
     body: Portfolio,
     _claims: dict = Depends(require_scope("score.run")),
 ) -> dict:
-    scored = [score_one(s) for s in body.sites]
-    avg = round(sum(s["greenScore"] for s in scored) / len(scored)) if scored else 0
-    best = max(scored, key=lambda s: s["greenScore"], default=None)
-    worst = min(scored, key=lambda s: s["greenScore"], default=None)
+    scored = sorted(map(score_one, body.sites), key=lambda s: s["greenScore"], reverse=True)
+    avg = floor(sum(s["greenScore"] for s in scored) / len(scored) + 0.5)
     return {"sites": scored,
             "summary": {"totalSites": len(scored), "avgScore": avg,
-                        "best": best, "worst": worst}}
+                        "best": scored[0], "worst": scored[-1]}}
 ```
 
-Run it locally with `uvicorn greengrid_saas:app --port 8787`. The health route confirms that the process is running:
-
-The health route only confirms that the local process responds:
+For a cross-origin call, set `WORKLOAD_ORIGIN` to the exact origin of the iframe (scheme, host and port), not the Fabric portal. Start the local service with `uvicorn greengrid_saas:app --port 8787`. In a second terminal, check the process:
 
 ```bash
 curl -s http://localhost:8787/health
 ```
 
-The `/score` route needs a real token for GreenGrid's API scope. The workload supplies that token in the next milestone. Unit tests can exercise the pure scoring function without weakening the API:
-
-The deterministic scoring function can be tested directly:
+`/health` should return `{"status":"ok"}` even without a token. A POST to `/score` with a valid body but no bearer should return 401. Run `python -m pytest test_scoring.py` to test the calculation separately. The tests don't call Entra or require a live token.
 
 ```python
 # test_scoring.py
@@ -1029,12 +1041,11 @@ def test_low_renewable_site_is_warned():
              energyKwh=880, renewablePct=24)
     result = score_one(s)
     assert result["tier"] == "C"
-    assert "renewables" in result["tip"].lower()
+    assert result["greenScore"] == 19
+    assert "renewable" in result["tip"].lower()
 ```
 
-Because GreenGrid hosts this service itself, it ships as a small container. The workload needs the service URL and the Entra configuration for its delegated API scope, not the scoring source code.
-
-This container is intentionally minimal. Production also needs a non-root runtime, image scanning, health probes, patching, and deployment policy.
+To package this service, put `fastapi`, `uvicorn[standard]`, `pydantic>=2` and `pyjwt[crypto]>=2.8` in `requirements.txt`. Supply the environment at runtime. Pin tested dependency versions, scan the image and configure health probes before deployment.
 
 ```dockerfile
 # Dockerfile - GreenGrid packages and hosts its own scoring service.
@@ -1043,50 +1054,57 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY greengrid_saas.py auth.py ./
+USER 10001
 EXPOSE 8787
 CMD ["uvicorn", "greengrid_saas:app", "--host", "0.0.0.0", "--port", "8787"]
 ```
 
-### 9.3 Milestone 1: the workload calls the service
+#### 9.3 Milestone 1: the workload calls the service
 
-With the algorithm running, the workload is the join. Milestone 1 puts a working scorecard on screen using seed data for the sites but a real call to the SaaS for the scores, the shapes that cross the boundary, a client with one responsibility, and a screen that takes a `getSites` function rather than a fixed source:
-
-The frontend shares the service contract and acquires a token for the GreenGrid API:
+Start with the five rows in memory. That lets you check the API call before adding OneLake permissions. Set `SAAS_URL` to your service's base URL (`http://localhost:8787` for local testing only) and `SCORE_SCOPE` to the full delegated scope, for example `api://<api-client-id>/score.run`. Use the actual Application ID URI of your API. The scope string and the v2 token's `aud` claim have different formats.
 
 ```ts
-import { WorkloadClientAPI } from "@ms-fabric/workload-client";
+// greengridClient.ts
+import type { WorkloadClientAPI } from "@ms-fabric/workload-client";
+import { SAAS_URL, SCORE_SCOPE } from "./config";
 
-// contracts.ts - the shapes shared with the Python service.
-export type SiteRecord = { siteId: string; name: string; city: string; energyKwh: number; renewablePct: number; };
-export type ScoredSite = SiteRecord & { greenScore: number; tier: "A" | "B" | "C"; tip: string; };
-export type ScoreResponse = { sites: ScoredSite[]; summary: { totalSites: number; avgScore: number } };
+export type SiteRecord = {
+  siteId: string; name: string; city: string; energyKwh: number; renewablePct: number;
+};
+export type ScoredSite = SiteRecord & {
+  efficiency: number; greenScore: number; tier: "A" | "B" | "C"; tip: string;
+};
+export type ScoreResponse = {
+  sites: ScoredSite[];
+  summary: { totalSites: number; avgScore: number; best: ScoredSite; worst: ScoredSite };
+};
 
-// greengridClient.ts - acquire a delegated token for the GreenGrid API.
-// GREEN_GRID_API_SCOPES comes from the GreenGrid Entra app registration.
 export async function scorePortfolio(
   client: WorkloadClientAPI,
   sites: SiteRecord[],
 ): Promise<ScoreResponse> {
-  const token = await client.auth.acquireFrontendAccessToken({
-    scopes: GREEN_GRID_API_SCOPES,
+  const tokenResult = await client.auth.acquireFrontendAccessToken({
+    scopes: [SCORE_SCOPE],
   });
+  const rows = sites.map(({ siteId, name, city, energyKwh, renewablePct }) =>
+    ({ siteId, name, city, energyKwh, renewablePct }));
   const res = await fetch(`${SAAS_URL}/score`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
+      Authorization: `Bearer ${tokenResult.token}`,
     },
-    body: JSON.stringify({ sites }),
+    body: JSON.stringify({ sites: rows }),
   });
   if (!res.ok) throw new Error(`GreenGrid SaaS error ${res.status}`);
   return res.json();
 }
 ```
 
-The scorecard keeps data loading behind `getSites` so the source can change later:
+TypeScript doesn't strip extra CSV columns at runtime. The projection above does. In the React component, `getSites` supplies the rows and `PortfolioView` renders the result. If the user switches sources, ignore any response still in flight for the old source:
 
 ```tsx
-// Scorecard.tsx - driven by getSites, so the data source can change later.
+// Scorecard.tsx (editor excerpt)
 export function Scorecard({
   client,
   getSites,
@@ -1095,76 +1113,83 @@ export function Scorecard({
   getSites: () => Promise<SiteRecord[]>;
 }) {
   const [data, setData] = useState<ScoreResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
   useEffect(() => {
-    getSites()
-      .then((sites) => scorePortfolio(client, sites))
-      .then(setData)
-      .catch((e) => setError(String(e)));
+    let active = true;
+    setData(null);
+    setMessage(null);
+    async function load() {
+      const sites = await getSites();
+      if (!active) return;
+      if (!sites.length) return setMessage("No sites found. Check the selected file.");
+      const result = await scorePortfolio(client, sites);
+      if (active) setData(result);
+    }
+    load().catch(() => {
+      if (active) setMessage("Could not score sites. Check file access and the scoring service.");
+    });
+    return () => { active = false; };
   }, [client, getSites]);
-  if (error) return <MessageBar intent="error">Failed: {error}</MessageBar>;
-  if (!data) return <Spinner label="Scoring sites…" />;
-  return <PortfolioView data={data} />;   // average score, then a card per site
+  if (message) return <p role="status">{message}</p>;
+  if (!data) return <Spinner label="Scoring sites..." />;
+  return <PortfolioView data={data} />;
 }
 ```
 
-The default view renders the screen with seed data, while the scores come from an authenticated call to GreenGrid's service. Stopping that service makes the screen report the failure. The browser holds a short-lived delegated token, not a publisher API key.
+Stop the service and reload. The editor should report a failure rather than show yesterday's score. An empty file should produce the file message without a scoring request. The cleanup stops a late response from replacing a newer one; it doesn't cancel a request the server has already received.
 
-### 9.4 Milestones 2 and 3: real data and a native screen
+#### 9.4 Milestones 2 and 3: real data and a native screen
 
-The seed array stood in for customer data stored in a Lakehouse CSV at `Files/sites.csv`. The frontend requests a separate OneLake Storage token to read that file. Because the screen depends on `getSites`, the component and scoring client do not change.
-
-The first milestone binds the scorecard to seed data:
+First, bind `getSites` to the seed array. Define the function outside the parent component so a re-render doesn't trigger another request:
 
 ```tsx
-<Scorecard
-  client={client}
-  getSites={() => Promise.resolve(seedSites)}
-/>
+const getSeedSites = async () => seedSites;
+// In the parent editor:
+<Scorecard client={client} getSites={getSeedSites} />
 ```
 
-The next milestone replaces only the data function:
+Next, put `sites.csv` under `Files` in a test lakehouse. Use `readSitesCsv` from section 6.2 and a CSV parser that validates the headers and converts the two measurements to numbers. In the parent editor, keep the callback stable until the workspace or lakehouse changes:
 
 ```tsx
-<Scorecard
-  client={client}
-  getSites={() =>
-    readSitesCsv(client, workspaceId, lakehouseId).then(parseCsv)
-  }
-/>
+const getSites = useCallback(async () => {
+  const csv = await readSitesCsv(client, workspaceId, lakehouseId);
+  return parseCsv(csv);
+}, [client, workspaceId, lakehouseId]);
+
+return <Scorecard client={client} getSites={getSites} />;
 ```
 
-The third milestone adds Fluent UI components and follows the theme supplied by Fabric. GreenGrid stops there: no remote workload jobs, no lifecycle endpoint, and no production release pipeline. The scoring SaaS remains a real external data boundary that a production publisher would document and operate.
+Check that the editor requests the Storage scope for the read, then the GreenGrid scope for scoring. Removing access to the lakehouse should stop the call before any site data reaches the publisher. This design needs neither a remote job nor a lifecycle endpoint.
 
-The same scored portfolio reads differently as a map. Figure 9.2 is a second view of the item, the five sites placed geographically and colored by tier, with the Tier C plant in Warsaw standing out in red against the greener sites to the west.
+For the third milestone, use Fabric's theme and Fluent UI components to present the same results in a second view. A map helps locate the outlier. Keep the score and tier in text so the analyst doesn't need to distinguish red from green.
 
 ![A map view of the same scored sites, colored by tier](assets/greengrid-sites-map.png)
 
-*Figure 9.2 · The third milestone, the scorecard turned graphical. The data behind the markers is identical to Figure 9.1, read from OneLake and scored by the same service. Only the rendering changed, which is exactly what keeping the data behind a function buys you.*
+*Figure 9.2 · The same five demo sites on a map. Warsaw is the only Tier C site.*
 
 ---
 
-# Go to production
+## Go to production
 
 > **Key takeaways**
 >
-> - Some development conveniences become production configuration, but authorization, isolation, migration, support, and rollback require design and evidence.
+> - Disconnect Dev Gateway before testing the hosted release. Otherwise the developer may still be looking at localhost.
 > - Host the frontend under a verified domain and separate user delegation, backend application credentials, and managed identities.
 > - Treat data sent to publisher-hosted code as a disclosed external boundary. Custom items do not receive sensitivity protection automatically.
 > - Build the package with local schema checks, then use the separate publishing validator at the correct stage.
 
-## 10. From developer mode to production
+### 10. From developer mode to production
 
-### 10.1 What changes
+#### 10.1 What changes
 
-The Dev Gateway is a development tool. In production, Fabric loads the frontend directly from the HTTPS endpoint declared in the manifest. The code changes less than the environment around it: localhost becomes a verified publisher domain, development credentials become production identity flows, console output becomes monitored telemetry, and a personal dev instance becomes an uploaded and assigned workload or a cross-tenant publication.
+Try opening the item from a second machine with no development tooling. Fabric should load it from the HTTPS endpoint in the uploaded manifest. If that machine still needs a local process, the hosted deployment is incomplete.
 
 | Concern | Developer mode | Production |
 |---|---|---|
 | Delivery to Fabric | Dev Gateway bridges localhost | Fabric loads your hosted URL directly |
 | Frontend host | localhost (Dev Server) | Your cloud, HTTPS, on a verified domain |
 | Backend identity | Development app and local credentials | Backend app credential for remote flows, managed identity where supported |
-| Telemetry | Console and local logs | Application Insights, correlation IDs retained |
+| Telemetry | Console and local logs | Monitored service logs with correlation IDs, for example in Application Insights |
 | Reaching users | You, in your dev workspace | Upload, activate, assign, or publish across tenants |
 
 The table captures configuration substitutions. It does not cover the design and operational work added by production:
@@ -1177,9 +1202,9 @@ The table captures configuration substitutions. It does not cover the design and
 
 Domain and hosting come first because application registrations and manifest endpoints depend on them. Identity comes next: configure delegated frontend scopes, the backend application and its rotated credential where remote OBO is used, and managed identity for supported service calls. Telemetry and packaging wrap a workload that already runs.
 
-### 10.2 What to verify across the transition
+#### 10.2 What to verify across the transition
 
-A handful of things change together. The frontend uses HTTPS under the verified domain. Its framing policy must allow the supported Fabric and Power BI portal families. The backend permits the frontend origin through CORS. Each token must match its target resource, audience, and scopes. Every package upload uses a new version. The frontend acquires fresh tokens through the SDK rather than caching them past expiry.
+Check which browser request failed. If the portal can't display the editor, inspect the frontend's framing policy. If the editor opens but the browser blocks a request to your API, inspect the preflight response from that API. A successful preflight doesn't grant access to data. The API must still validate the token and authorize the operation.
 
 Two header settings often decide whether the product works inside Fabric. The frontend host must allow portal framing:
 
@@ -1202,11 +1227,11 @@ app.add_middleware(
 
 Treat the header as an example, not a permanent allow-list. Check the current publishing requirements and test item creation under both portal domain families before release.
 
-## 11. Hosting, domain, and identity
+### 11. Hosting, domain, and identity
 
-### 11.1 Hosting, the verified domain, and the resource ID
+#### 11.1 Hosting, the verified domain, and the resource ID
 
-A workload's frontend is served from the publisher's cloud over HTTPS and loaded by Fabric in the iframe. A backend is optional. Public publishing requires a verified custom domain, and an `*.onmicrosoft.com` subdomain is not allowed. The resource ID ties the frontend, backend, and identity together:
+The [general publishing requirements](https://learn.microsoft.com/en-us/fabric/extensibility-toolkit/publishing-requirements-general) apply to internal and cross-tenant publishing. Host the frontend over HTTPS under a verified custom domain. An `*.onmicrosoft.com` subdomain doesn't qualify. Where the backend resource ID is required, the documented pattern is:
 
 ```text
 https://<verified-domain>/<frontend>/<backend>/<workload-id>/<optional>
@@ -1221,9 +1246,9 @@ Backend:      https://beserver.datafactory.contoso.com/workload
 Redirect URI: https://feserver.datafactory.contoso.com/close
 ```
 
-Each URL is a subdomain of the verified domain, the reply URL matches the frontend host, and every endpoint uses HTTPS. That is the pattern a production workload follows.
+The presence of a backend URL in this example doesn't establish that Microsoft will accept a `Remote` submission. The same requirements page currently rules out backend configurations, while the toolkit ships a remote implementation. Confirm support for the intended stage before committing to callbacks. A `FERemote` editor calling an independent SaaS API doesn't declare a remote workload callback.
 
-### 11.2 User delegation, backend credentials, and managed identities
+#### 11.2 User delegation, backend credentials, and managed identities
 
 Production identity is a set of flows, not one credential. The frontend requests delegated resource tokens for the signed-in user. The current remote-hosting reference uses a backend Entra application credential for OBO and service-to-service workload control. That credential stays on the server, belongs in Key Vault or an equivalent secret store, and must be rotated. Public distribution also requires a multitenant setup and verified-publisher prerequisites.
 
@@ -1233,11 +1258,10 @@ Managed identity remains useful for supported Azure and Fabric API calls made as
 # backend_identity.py - service access where managed identity is supported.
 from azure.identity import DefaultAzureCredential
 
-# Locally: your az login / VS Code identity. In Azure: the managed identity.
+# DefaultAzureCredential tries a chain. Check which identity wins in each environment.
 _credential = DefaultAzureCredential()
 
 def fabric_token() -> str:
-    # ".default" asks for the app's configured permissions; the platform rotates it.
     token = _credential.get_token("https://api.fabric.microsoft.com/.default")
     return token.token
 
@@ -1253,13 +1277,13 @@ def call_fabric(path: str) -> dict:
 
 Decide whose authority each call needs. A call made for the user uses delegation and, when the backend needs another resource, OBO. A publisher operation may use the backend application or a managed identity where the target API supports it. Document application permissions separately from delegated permissions and do not use a broad service identity as a shortcut around user authorization.
 
-## 12. Security and compliance
+### 12. Security and compliance
 
-### 12.1 Data boundaries, labels, and publisher responsibility
+#### 12.1 Data boundaries, labels, and publisher responsibility
 
 A workload can read Fabric data in place, but that does not mean all data stays in the tenant. Microsoft warns administrators that workload interactions can send user data and access tokens, including identity information, to the publisher. Any call from the iframe to a publisher API creates that boundary. The publisher must document what crosses it, where processing occurs, how long data is retained, how tenants are isolated, and which subprocessors receive it.
 
-> **Stable concept: Fabric owns the platform boundary. The publisher owns what crosses it.**
+> Trace one real operation. The GreenGrid API receives site fields. A backup notebook writes data to a destination chosen by the operator. These transfers need different permissions and retention policies.
 
 | Risk or boundary | Expected control | Responsible party | Evidence before release |
 |---|---|---|---|
@@ -1277,12 +1301,12 @@ Design for the smallest useful transfer. If a scoring service needs site identif
 
 Current public publishing requirements also include security and privacy assessments, Conditional Access support, SDK-based Entra token acquisition, no third-party cookies, and only essential same-origin HTTP-only cookies after authentication. These are release criteria, not optional polish.
 
-### 12.2 Secrets, telemetry, monitoring, and support
+#### 12.2 Secrets, telemetry, monitoring, and support
 
 Nothing sensitive belongs in the frontend bundle or a URL. Store backend credentials in Key Vault or an equivalent server-side store and rotate them. Use managed identity where the target supports it:
 
 ```python
-# secrets.py - fetch a rotated secret from Key Vault with the managed identity.
+# vault_client.py
 from azure.identity import DefaultAzureCredential
 from azure.keyvault.secrets import SecretClient
 
@@ -1319,9 +1343,9 @@ Use the identifiers available on a request to correlate publisher telemetry with
 
 Support remains the publisher's responsibility. Public publishing requires working help and support links, documented contact methods and service expectations, and a livesite contact at GA. Microsoft can investigate platform requests when you provide the relevant request identifiers. It does not operate the publisher's SaaS or customer support process.
 
-## 13. Packaging, validation, and CI/CD
+### 13. Packaging, validation, and CI/CD
 
-### 13.1 Package build, schema checks, and publishing validation
+#### 13.1 Package build, schema checks, and publishing validation
 
 A workload is delivered as a `.nupkg`, the NuGet archive format reused for the Fabric manifest package. It contains declarations, assets, and locale files, not the running frontend or backend. Every upload needs a unique version.
 
@@ -1329,25 +1353,26 @@ Treat a release as a compatibility set, even though its components are deployed 
 
 | Component | Version source | Delivery | Compatibility evidence |
 |---|---|---|---|
-| Manifest package | Release tag and `WorkloadManifest.xml` version | `.nupkg` upload | Version match, XML/XSD checks, package hash |
+| Manifest package | Release tag, `WORKLOAD_VERSION` in `Workload/.env.prod` | `.nupkg` upload | Compare packaged XML and NuGet versions with the tag, check XML/XSD results and record the hash |
 | Hosted frontend | Immutable artifact or image digest | Frontend hosting platform | Item smoke tests against target package/backend |
-| Hosted backend | Immutable artifact or image digest | Backend hosting platform | API/OBO contract tests and health evidence |
+| Hosted backend, if used | Immutable artifact or image digest | Backend hosting platform | API/OBO contract tests and health evidence |
+| Linked notebook, if used | Reviewed notebook source and target item ID | Fabric notebook deployment or link | Run history, destination check and schedule ownership |
 | Item-definition schema | `schemaVersion` in definition parts | Read/write through item APIs | Migration and backward-compatibility tests |
 | Permission set | Entra configuration plus package requirements | Admin consent | Permission diff and consent-path test |
 
 Changing only the package does not roll back a separately deployed frontend or backend. Record all component versions in the release evidence and define which combinations are supported.
 
-Build the package with local XML and XSD checks:
+Use a clean checkout and prepare `Workload/.env.prod` with the intended application IDs, endpoints, item names and `WORKLOAD_VERSION`. For tag `v1.2.0`, use `WORKLOAD_VERSION=1.2.0`. Run the script directly in PowerShell 7 from the toolkit root so `ValidateFiles` receives a Boolean:
 
 ```powershell
-pwsh ./scripts/Build/BuildManifestPackage.ps1 `
+./scripts/Build/BuildManifestPackage.ps1 `
   -Environment prod `
   -ValidateFiles $true
 ```
 
-Verify that the `.nupkg` exists, opens, and contains the expected version because the pinned script does not check every native pack exit code.
+Review the validation log as well as the exit code. The [pinned XML validator](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Build/Manifest/ValidationScripts/ManifestValidator.ps1#L42-L47) can print an exception, and the [build script](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Build/BuildManifestPackage.ps1#L153-L197) doesn't check every native pack exit code. Fail your pipeline on validator errors and verify the archive before upload.
 
-After publishing the workload to a tenant, run the separate validator:
+For the separate publishing check, first publish the test workload to a tenant where the validator user can access it. From the parent of the validator checkout, run:
 
 ```powershell
 cd fabric-extensibility-toolkit-validator/validator
@@ -1357,28 +1382,36 @@ node index.js --workload-name "Contoso.MyWorkload" --workload-stage "Preview"
 
 Appendix B records the validator version, prerequisites, options, and output. A successful self-validation is evidence for the publishing review, not Microsoft approval.
 
-Use the release tag as the version source and fail the build when the manifest differs:
+The [source XML](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/Workload/Manifest/WorkloadManifest.xml#L1-L4) and `.nuspec` both contain `{{WORKLOAD_VERSION}}`. Comparing a tag to that template would fail even on a correct build. Save this check as `build/verify_version.py` in your project and run it **after** packaging. It expects one new archive and a three-part release version:
 
 ```python
-# verify_version.py - fail the build if the release tag and manifest disagree.
+# verify_version.py
 import os
-import pathlib
 import re
+from pathlib import Path
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
 
-manifest = pathlib.Path("Workload/Manifest/WorkloadManifest.xml")
-text = manifest.read_text(encoding="utf-8")
-manifest_version = re.search(r"<Version>([^<]+)</Version>", text).group(1)
-release_version = os.environ["RELEASE_VERSION"].removeprefix("v")
+expected = os.environ["RELEASE_VERSION"].removeprefix("v")
+if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", expected):
+    raise SystemExit("Expected a release tag like v1.2.0")
 
-if manifest_version != release_version:
-    raise SystemExit(
-        f"Manifest version {manifest_version} does not match release {release_version}"
-    )
+packages = list(Path("build/Manifest").glob("*.nupkg"))
+if len(packages) != 1:
+    raise SystemExit(f"Expected one new package, found {len(packages)}")
 
-print(f"verified {release_version}")
+with ZipFile(packages[0]) as package:
+    manifest = ET.fromstring(package.read("BE/WorkloadManifest.xml"))
+    spec_name, = [p for p in package.namelist() if p.endswith(".nuspec")]
+    spec = ET.fromstring(package.read(spec_name))
+    workload = manifest.findtext("{*}Workload/{*}Version")
+    nuget = spec.findtext("{*}metadata/{*}version")
+    if workload != expected or nuget != expected:
+        raise SystemExit(f"Tag {expected}, workload {workload}, NuGet {nuget}")
+print(f"Verified {packages[0].name}: {expected}")
 ```
 
-### 13.2 Automating the pipeline
+#### 13.2 Automating the pipeline
 
 The pipeline builds the hosted components and package as one compatibility set. This Bicep excerpt shows the hosting shape, not a complete landing zone:
 
@@ -1405,7 +1438,7 @@ resource backend 'Microsoft.Web/sites@2023-12-01' = {
 }
 ```
 
-The toolkit scripts are PowerShell-based, so this skeleton uses a Windows runner. A production repository also needs a committed lockfile, environment approvals, artifact integrity, and rollback controls:
+This build job uses Windows so the pinned pack script can run NuGet directly. It assumes you've committed a tested `Workload/package-lock.json` for `npm ci` and the version checker above. Set the `WORKLOAD_PROD_CONFIG` repository variable to the **non-secret** contents of your production environment file, excluding `WORKLOAD_VERSION`. The job writes that value from the tag. Never put a backend credential in a file the frontend build reads.
 
 ```yaml
 # .github/workflows/release.yml
@@ -1413,38 +1446,52 @@ name: release-workload
 on:
   push:
     tags: ["v*"]
+permissions:
+  contents: read
 jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: "20" }
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: "22" }
+      - uses: actions/setup-python@v6
         with: { python-version: "3.12" }
+      - name: Prepare the production configuration
+        shell: pwsh
+        env:
+          CONFIG: ${{ vars.WORKLOAD_PROD_CONFIG }}
+        run: |
+          if (!$env:CONFIG) { throw 'Missing workload configuration' }
+          if ($env:GITHUB_REF_NAME -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Invalid tag' }
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          @($env:CONFIG, "WORKLOAD_VERSION=$version") | Set-Content Workload/.env.prod -Encoding utf8
       - name: Build frontend
         run: npm ci && npm run build:prod
         working-directory: Workload
-      - name: Verify release and manifest versions
-        run: python build/verify_version.py
-        env:
-          RELEASE_VERSION: ${{ github.ref_name }}
       - name: Build package and validate XML/XSD
         shell: pwsh
         run: >
           ./scripts/Build/BuildManifestPackage.ps1
           -Environment prod
           -ValidateFiles $true
-      - name: Upload artifact
+      - name: Verify both packaged versions
+        run: python build/verify_version.py
+        env:
+          RELEASE_VERSION: ${{ github.ref_name }}
+      - name: Retain the manifest and hosted frontend together
         uses: actions/upload-artifact@v4
         with:
-          name: workload-package
-          path: "**/*.nupkg"
+          name: workload-${{ github.ref_name }}
+          if-no-files-found: error
+          path: |
+            build/Manifest/*.nupkg
+            build/Frontend/
 ```
 
-Current public documentation keeps package upload in the Admin Portal. Fabric Admin Workloads APIs can list published workloads and automate assignment to a tenant, capacity, or workspace, but they do not expose a package-upload operation. The documented [list workloads](https://learn.microsoft.com/en-us/rest/api/fabric/admin/workloads/list-workloads), [list assignments](https://learn.microsoft.com/en-us/rest/api/fabric/admin/workloads/list-workload-assignments), [create assignment](https://learn.microsoft.com/en-us/rest/api/fabric/admin/workloads/create-workload-assignment), and [delete assignment](https://learn.microsoft.com/en-us/rest/api/fabric/admin/workloads/delete-workload-assignment) operations each state a maximum of 200 requests per hour and `PrivateLinksUnsupported`. The documentation does not define whether the limit is partitioned by caller, tenant, service principal, or operation.
+This job retains build artifacts in GitHub. It doesn't deploy the frontend or upload the workload to Fabric. The Fabric Admin Workloads APIs document [listing workloads](https://learn.microsoft.com/en-us/rest/api/fabric/admin/workloads/list-workloads) and [listing](https://learn.microsoft.com/en-us/rest/api/fabric/admin/workloads/list-workload-assignments), [creating](https://learn.microsoft.com/en-us/rest/api/fabric/admin/workloads/create-workload-assignment) and [deleting](https://learn.microsoft.com/en-us/rest/api/fabric/admin/workloads/delete-workload-assignment) assignments. These operations each state a maximum of 200 requests per hour and `PrivateLinksUnsupported`. The documentation doesn't specify how the limit is partitioned or expose a package upload operation.
 
-Deploy the frontend and backend with the supported mechanism for the chosen hosting platform. If the pipeline targets Azure, OpenID Connect through `azure/login` avoids a long-lived pipeline credential. Keep package upload as an explicit release step until Microsoft documents an upload API, then automate activation and assignment separately where it helps.
+Deploy the hosted files and any backend through your hosting platform. For Azure, use a separate deployment job with a federated identity, `id-token: write` and `azure/login`. Check the hosted URL before uploading the `.nupkg` through the Workloads page in section 15. Automate assignments separately.
 
 | Validation stage | Input | Output | Responsible party | Release evidence |
 |---|---|---|---|---|
@@ -1453,9 +1500,9 @@ Deploy the frontend and backend with the supported mechanism for the chosen host
 | Publishing validator | Workload published to the target stage | Automated and manual findings | Publisher | Validator report and issue disposition |
 | Stage review and activation | Package, evidence, support/compliance material | Selected, Preview, or GA availability | Publisher and Fabric administrators | Approval, activation, assignment, consent record |
 
-## 14. Patterns and anti-patterns
+### 14. Patterns and anti-patterns
 
-### 14.1 Patterns that hold up
+#### 14.1 Patterns that hold up
 
 | Decision | Pattern | Consequence |
 |---|---|---|
@@ -1464,9 +1511,9 @@ Deploy the frontend and backend with the supported mechanism for the chosen host
 | Preserve identity boundaries | Request a token for the called resource, use OBO only for a downstream resource, and use managed identity only where supported | A bearer cannot drift between audiences or replace item authorization |
 | Claim only configured integrations | Validate catalog, jobs, monitoring, Git, deployment, labels, and remote operations separately | Product documentation matches the behavior customers can observe |
 | Make failures operable | Provide loading, empty, and error states, then propagate available correlation identifiers | Support can distinguish UI state, transport, identity, and service failures |
-| Limit the publisher boundary | Transfer only required fields and document publisher processing | Security, residency, retention, and support ownership stays explicit |
+| Limit publisher access | Transfer only required fields and document publisher processing | The customer knows which data leaves the tenant, who processes it and for how long |
 
-### 14.2 Anti-patterns to avoid
+#### 14.2 Anti-patterns to avoid
 
 | Anti-pattern | Failure it creates |
 |---|---|
@@ -1481,42 +1528,45 @@ Deploy the frontend and backend with the supported mechanism for the chosen host
 
 ---
 
-# Distribute
+## Distribute
 
 > **Key takeaways**
 >
-> - Upload through the Admin Portal, then activate and assign the workload at tenant, capacity, or workspace scope.
-> - Workload Hub handles Fabric discovery, consent, and assignment. Microsoft Marketplace provides the required public commercial listing.
+> - Upload through the Workloads page in OneLake catalog, then activate and assign the workload at tenant, capacity or workspace scope.
+> - Users discover workloads in Workload Hub. Microsoft Marketplace lists the commercial offer for public distribution. Neither grants permission to read a lakehouse.
 > - The naming form follows the audience: `Org.[Name]` is internal, while `[Publisher].[Workload]` supports cross-tenant publication.
-> - A published workload has a life: updates, item migration, deprecation, and cross-tenant consent.
+> - Test an upgrade with an existing item and a user who hasn't granted the new permissions.
 > - Selected-tenant testing, Preview, and GA are distinct stages with different requirements.
 
-## 15. Make it available in your tenant
+### 15. Make it available in your tenant
 
-### 15.1 Admin Portal upload, activation, and assignment
+#### 15.1 Upload, activation, and assignment
 
-Package upload happens in the Admin Portal on the Workloads page. The *Publish* tab accepts a new `.nupkg` version. *Manage my tenant* is for workloads the organization can activate, consent to, and assign. Upload alone does not expose the item type to every workspace.
+Older instructions refer to the Admin Portal. The [current upload tutorial](https://learn.microsoft.com/en-us/fabric/extensibility-toolkit/tutorial-publish-workload) uses **OneLake catalog > Govern > Configurations > Workloads**. Sign in with the appropriate admin rights and disconnect Dev Gateway before testing the published version.
 
-After upload, activate the version and assign the workload at the required scope: tenant, capacity, or workspace. Current Fabric Admin Workloads APIs can list published workloads and automate assignment, but the public API does not upload the package itself. An active version must be deactivated before it can be deleted.
+1. On **Publish**, choose **Upload workload** and open a `.nupkg` with a new version number. Check the workload name before confirming it.
+2. Select the uploaded version and choose **Add**. Check for **Active in tenant**.
+3. Use **Manage my tenant** to review availability and permissions. An administrator with sufficient Entra rights can grant organization-wide consent. Otherwise individual consent may be needed, subject to tenant policy.
+4. Assign the workload to the intended workspace, capacity or tenant. Check **New item** as an ordinary user in the target workspace, then check a workspace outside the assignment.
 
-### 15.2 Internal publishing with Org.[Name]
+An active version can't be deleted. Deactivate it first. Section 17 covers changing versions without losing access to older items.
+
+#### 15.2 Internal publishing with Org.[Name]
 
 An `Org.[Name]` workload needs no separate workload-name registration and is intended for the publishing tenant. General hosting, identity, manifest, security, and tenant requirements still apply. Assign it only where it is needed rather than enabling it across the organization by default.
 
-While Dev Gateway is connected, a local workload can take precedence over the uploaded version for the configured workspaces. Check the gateway before diagnosing an apparent version rollback.
+For example, the [FabricPRA workload declaration](https://github.com/fredgis/FabricPRA/blob/65d7cf06d07796aa7f699e3ab19a4bddee9d7a3a/Workload/Manifest/WorkloadManifest.xml#L1-L5) uses `Org.PRAZoneManager`. Anyone can read the public source. Each tenant still needs its own configuration, hosted frontend and installation. A public repository and a public Workload Hub listing are separate decisions.
 
-## 16. Publish across tenants: Workload Hub and Microsoft Marketplace
+### 16. Publish across tenants: Workload Hub and Microsoft Marketplace
 
-### 16.1 Selected tenants, Preview, and GA
+#### 16.1 Selected tenants, Preview, and GA
 
-Cross-tenant publication uses a `[Publisher].[Workload]` name. The name and publishing tenant are reserved permanently when the publisher confirms the first upload.
-
-Cross-tenant rollout moves from selected tenants to Preview and GA. The selected-tenant stage currently accepts up to twenty tenant IDs and can take up to ten minutes to propagate.
+The publisher confirms the full `[Publisher].[Workload]` name on first upload. That reserves the name permanently in the publishing tenant. Under **Publish > Publish to > Selected tenants**, add up to 20 tenant IDs. The [publishing overview](https://learn.microsoft.com/en-us/fabric/extensibility-toolkit/publishing-overview) allows up to ten minutes for the name to propagate. Check the target tenant's setting for unvalidated workloads before assuming publication failed.
 
 | Stage | Audience | Publisher action | Customer or administrator action | Result |
 |---|---|---|---|---|
 | Internal | Publishing tenant | Upload and activate `Org.[Name]` | Assign it to the intended scope | The item is available inside the organization |
-| Selected tenants | Up to 20 nominated tenants | Register the publisher name and nominate pilot tenants | Enable unvalidated workloads and run the pilot | The workload appears in the selected tenants |
+| Selected tenants | Up to 20 nominated tenants | Confirm the workload name and nominate pilot tenants | Enable unvalidated workloads and check access, consent and assignment | Eligible pilot tenants can find the workload |
 | Preview | All Fabric tenants, with a Preview indication | Submit the publishing request and evidence | Consent and assign after approval | The workload is publicly discoverable in Preview |
 | GA | All Fabric tenants | Submit GA evidence and operating readiness | Consent, assign, and use the supported product | The Preview indication is removed |
 
@@ -1526,15 +1576,16 @@ The actions are separate:
 
 - **Publish** registers a package version in the publishing tenant.
 - **Activate** makes a published version eligible for use.
-- **Consent** records the customer administrator's acceptance of permissions and workload access.
+- **Consent** grants the requested application permissions for the user or organization. It doesn't replace workspace or data permissions.
 - **Assign** makes the workload available at the selected tenant, capacity, or workspace scope.
 
 ```mermaid
 flowchart TB
+    accDescr: Internal workloads are activated and assigned in one tenant. Cross-tenant publication progresses through selected tenants, Preview and general availability.
     PKG["Workload package (.nupkg)"]
     subgraph A["Internal path"]
         direction TB
-        UP["Admin Portal upload"]
+        UP["Workloads page: upload"]
         ACT["Activate and assign"]
         TEN["Tenant / capacity / workspace"]
         UP --> ACT --> TEN
@@ -1547,7 +1598,7 @@ flowchart TB
         SELECTED --> PREVIEW --> GA
     end
     OFFER["Microsoft Marketplace<br/>SaaS offer"]
-    HUB["Fabric Workload Hub<br/>discovery and assignment"]
+    HUB["Fabric Workload Hub<br/>discovery"]
     PKG --> UP
     PKG --> SELECTED
     OFFER --> PREVIEW
@@ -1556,81 +1607,77 @@ flowchart TB
     style PKG fill:#1565c0,stroke:#0d47a1,color:#ffffff
     style A fill:#fdece0,stroke:#e36209,color:#8a3b00
     style B fill:#efe7fb,stroke:#8957e5,color:#4f2c91
-    style UP fill:#e36209,stroke:#b14e00,color:#ffffff
-    style ACT fill:#e36209,stroke:#b14e00,color:#ffffff
-    style TEN fill:#e36209,stroke:#b14e00,color:#ffffff
+    style UP fill:#b94d00,stroke:#9c4300,color:#ffffff
+    style ACT fill:#b94d00,stroke:#9c4300,color:#ffffff
+    style TEN fill:#b94d00,stroke:#9c4300,color:#ffffff
     style SELECTED fill:#8957e5,stroke:#6e40c9,color:#ffffff
     style PREVIEW fill:#8957e5,stroke:#6e40c9,color:#ffffff
     style GA fill:#8957e5,stroke:#6e40c9,color:#ffffff
-    style OFFER fill:#0d9488,stroke:#0a6b62,color:#ffffff
+    style OFFER fill:#0d8078,stroke:#0a6b62,color:#ffffff
     style HUB fill:#1565c0,stroke:#0d47a1,color:#ffffff
 ```
 
 Selected tenants let the publisher test installation, consent, onboarding, support, and real customer boundaries before public distribution.
 
-### 16.2 Publishing requirements, commerce, and support
+#### 16.2 Publishing requirements, commerce, and support
 
-Fabric Workload Hub and Microsoft Marketplace serve different roles. Workload Hub is where Fabric administrators discover, consent to, and assign the workload. Preview and GA currently require a Microsoft Marketplace SaaS offer in Partner Center, including nontransactable offers.
+Customers can discover a workload in Workload Hub. Administrators control its availability in Fabric. For Preview and GA, the [workload requirements](https://learn.microsoft.com/en-us/fabric/extensibility-toolkit/publishing-requirements-workload) also call for a published Marketplace offer, a working license link and a consistent publisher name. For a SaaS product, prepare the offer in Partner Center even if you handle billing yourself.
 
 The current [SaaS listing options](https://learn.microsoft.com/en-us/partner-center/marketplace-offers/plan-saas-offer) are **Contact me**, **Free trial**, **Get it now (Free)**, and **Sell through Microsoft**. Only the transactable option uses Microsoft-facilitated billing. Existing licensing or publisher-managed sales can use a nontransactable listing, but the Marketplace offer remains part of the public Fabric publishing requirements.
 
-Publishing is one step in the customer journey. A prospect still needs to understand the business outcome, obtain administrative approval, configure the service, and reach a useful result. Design that journey as carefully as the item editor.
+Try the installation with two accounts. An existing customer should be able to link a paid subscription without buying it again. A new customer needs to know what they can try, when billing starts and who can approve the purchase. In both cases, check the service entitlement independently of the user's workspace role.
 
-For an existing SaaS customer, explain how the workload connects to the current subscription and what additional setup is required. For a new customer, make evaluation, purchasing, entitlement, and support clear. The Marketplace offer and the Fabric workload should make the same product promise even when commercial and administrative actions happen in different places.
+The [monetization guide](https://learn.microsoft.com/en-us/fabric/extensibility-toolkit/how-to-monetize-workload) covers external billing as well as Marketplace billing. The toolkit doesn't implement either for you. Microsoft co-sell has separate [eligibility requirements](https://learn.microsoft.com/en-us/partner-center/referrals/co-sell-requirements).
 
-Microsoft co-sell can complement that route, but it has separate [readiness and eligibility requirements](https://learn.microsoft.com/en-us/partner-center/referrals/co-sell-requirements). A live listing creates an opportunity for distribution. Selling still depends on a clear use case, credible evidence, and follow-through with customers.
+Prepare support and privacy materials and verify the publisher identity. Check trial requirements at the workload and item levels separately (Appendix F). If Microsoft handles the transaction, see the fulfillment webhook example in Appendix D.
 
-Preview and GA also require publishing evidence, support and privacy material, publisher verification, and the active stage requirements. Appendix F records the current trial and requirement conflicts. Appendix D keeps the fulfillment webhook example.
-
-### 16.3 Choosing a path
+#### 16.3 Choosing a path
 
 First apply the product-fit criteria from section 1.3. If a workload is justified, choose distribution according to audience and operating commitment:
 
 | Path | Choose it when | Durable cost | Hard-to-change decision |
 |---|---|---|---|
 | Internal `Org.[Name]` | One organization needs the item and public discovery adds no value | Tenant administration, compatibility, support | Later migration to a publisher identity |
-| Selected tenants | The publisher needs real customer validation before a public program | Multi-tenant operations, consent, support, customer onboarding | Publisher name and publishing tenant |
+| Selected tenants | The publisher needs real customer validation before a public program | Multitenant operations, consent, support, customer onboarding | Full workload name and publishing tenant |
 | Preview | Product, support, security evidence, and Marketplace setup are ready for a broader audience | Review findings, Marketplace operations, public support | Public product and permission contract |
 | GA | The service can sustain production customers and livesite obligations | Ongoing compatibility, support, commerce, monitoring, incident response | Long-lived item types, migrations, and deprecation policy |
 
-The channel can widen the addressable audience, but it does not guarantee adoption or sales. Confirm the permanent publisher name and tenant only after the product and operating model can support the chosen path.
+For a cross-tenant pilot, have a customer install the workload without a developer on the call. Note where they stop, who resolves the problem and whether they come back for the next run. Compare the result with the baseline in section 1.1 before expanding the rollout.
 
-Start with a small group of selected-tenant pilots. Continue only when customers reach a useful result, onboarding effort is repeatable, the workload sees regular use, and the path from pilot to paid service is clear enough to support.
+### 17. The post-publish lifecycle
 
-## 17. The post-publish lifecycle
+#### 17.1 Updates, migration, and deprecation
 
-### 17.1 Updates, migration, and deprecation
-
-Every release uses a new package version. If the definition shape changes, the frontend must still open older items and upgrade them safely. That compatibility is part of customer trust:
+Package versions and definition versions change independently. Suppose a forecast created in section 6 now needs a `source` field. Migrate a copy, preserve the user's horizon and reject versions the reader doesn't understand. Don't overwrite the stored part until the migration succeeds:
 
 ```python
 # migrate.py - bring an item definition forward across versions on load.
 def migrate(definition: dict) -> dict:
     version = definition.get("schemaVersion", 1)
-    if version < 2:
-        definition["source"] = definition.get("source", "seed")  # field added in v2
-        definition["schemaVersion"] = 2
-    if version < 3:
-        definition["horizonDays"] = definition.get("horizonDays", 14)  # added in v3
-        definition["schemaVersion"] = 3
-    return definition
+    if type(version) is not int or version not in (1, 2):
+        raise ValueError("Unsupported forecast definition version")
+    updated = definition.copy()
+    if version == 1:
+        updated.setdefault("source", "item" if updated.get("sourceItemId") else "seed")
+        updated["schemaVersion"] = 2
+    return updated
 ```
 
 Retiring a version or item type is a managed step. Existing items still need to open or migrate, and an active workload version must be deactivated before deletion. Keep customer data separate from the definition so a frontend release does not become the only way to recover it.
 
-### 17.2 Monitoring, consent, rollback, and feature flags
+#### 17.2 Monitoring, consent, rollback, and feature flags
 
 Telemetry can measure adoption and failures without collecting customer payloads. A release that adds permissions changes the tenant consent contract, so explain the change before administrators are asked to approve it.
 
-Fabric requires a package version it has not seen before, so rollback means publishing known-good behavior under a new forward version. Keep previous code and manifests, use feature flags where they reduce risk, and test the recovery path before customers need it.
+For a tenant installation, [changing the active version](https://learn.microsoft.com/en-us/fabric/extensibility-toolkit/tutorial-publish-workload#update-a-workload) and uploading another package are different operations. If the earlier version is still available and compatible, check whether you can select it under **Add > Edit**. A fresh upload always needs a new version. If you can't reactivate the earlier one, ship the known-good behavior under a new number.
 
-## 18. Recap and next steps
+Switching manifests won't restore a changed frontend at the same URL, revert a notebook or undo a saved definition migration. Rehearse recovery with an item saved by the newer editor. If the older reader rejects it, keep the compatible reader and disable the affected feature while you fix the release.
 
-A workload gives a publisher-owned product a native item and experience inside Fabric. The package, hosted application, identity flows, and data plane remain separate contracts that must evolve together.
+### 18. Recap and next steps
 
-The business decision is just as concrete: choose a customer segment, a recurring problem, a pilot, and the signal that will prove value. An ISV may extend an existing product. An SDC may turn repeated project work into a supported accelerator. Neither path becomes a product without ownership, support, and a credible route from evaluation to ongoing use.
+Return to the recovery plan from the opening example. A successful copy tells you the notebook ran. The more useful pilot is to ask another operator to reopen the plan and restore a small selection into a test workspace. Record what they needed from the developer and what they could verify on their own.
 
-Continue with the action that matches your role:
+Run the same exercise for your product. Pick a task the customer will repeat, agree on what counts as success and decide who will support the second run.
 
 | Role | Next action | Use |
 |---|---|---|
@@ -1665,7 +1712,7 @@ Source-to-package map:
 | XSDs and `ManifestPackage.nuspec` | Build input and NuGet metadata | Not hosted application code |
 | Frontend bundle, backend code, environment files, business data, item-instance definitions | Not included | Deploy or store through their own runtime and data-plane paths |
 
-Current package limits:
+[Manifest package limits](https://learn.microsoft.com/en-us/fabric/extensibility-toolkit/manifest-overview):
 
 | Package limit | Maximum |
 |---|---:|
@@ -1675,18 +1722,20 @@ Current package limits:
 | Size per asset | 1.5 MB |
 | `Product.json` | 50 KB |
 
-Other current thresholds:
+Check for missing or unreferenced images. The manifest overview describes localized resources under assets but lists only `.jpeg`, `.jpg` and `.png` as permitted files there. The toolkit also [ships translation JSON](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/Workload/Manifest/assets/locales/en-US/translations.json) and packages the assets directory. Keep the locale files and verify the actual archive against the target stage. Don't assume all JSON files qualify as image assets.
+
+Other limits and recommendations:
 
 | Area | Current value | Qualification and source |
 |---|---|---|
-| Cross-tenant workload name | Workload portion at most 32 characters | [Publishing naming rule](https://github.com/MicrosoftDocs/fabric-docs/blob/a929e26060592bc75c59daee88dccd30a47f9d6f/docs/extensibility-toolkit/publishing-overview.md#L57-L68). The same source does not establish a separate `Org.*` length limit |
+| Workload name | Up to 32 characters in the `WorkloadId` portion | [Manifest naming rule](https://learn.microsoft.com/en-us/fabric/extensibility-toolkit/manifest-workload). Applies to both `Org.` and publisher-prefixed names |
 | Item manifest filenames | At most 32 English alphanumeric or hyphen characters, unique in the package | [Manifest package limits](https://github.com/MicrosoftDocs/fabric-docs/blob/76887dfc1fd1aab5b6ce571bcddc60d009f5f551/docs/extensibility-toolkit/manifest-overview.md#L43-L55) |
 | OneLake Catalog categories | Maximum two per item | [Catalog configuration](https://github.com/MicrosoftDocs/fabric-docs/blob/5156dc524b5f03f820d4d6b55aa69caeded0cce5/docs/extensibility-toolkit/how-to-integrate-with-onelake-catalog.md#L26-L50) |
 | Item-definition files | Guidance says a reasonable number, up to five | [Definition guidance](https://github.com/MicrosoftDocs/fabric-docs/blob/ae59e7adae05c1a99d9c4a9505e382d774859bd0/docs/extensibility-toolkit/how-to-store-item-definition.md#L35-L43). Not documented as a hard API threshold |
 | Publisher hosting | Publishing text requires a 99.9 percent uptime SLA and page load under three seconds | [General requirements](https://github.com/MicrosoftDocs/fabric-docs/blob/5156dc524b5f03f820d4d6b55aa69caeded0cce5/docs/extensibility-toolkit/publishing-requirements-general.md#L98-L105). Measurement method is not specified |
 | Lifecycle response | Thirty seconds recommended | [Lifecycle endpoint guidance](https://github.com/MicrosoftDocs/fabric-docs/blob/a7bd3bc889b21e925ab40fd9206cd6a7d89a49e3/docs/extensibility-toolkit/how-to-enable-remote-item-lifecycle.md#L199-L209). Not stated as a hard timeout |
 
-Use `Org.[Name]` for the publishing tenant. Use `[Publisher].[Workload]` for selected tenants, Preview, and GA. The publisher name and publishing tenant become permanent when the first publisher-named upload is confirmed.
+Use `Org.[Name]` for the publishing tenant. Use `[Publisher].[Workload]` for selected tenants, Preview and GA. Confirming the first publisher-named upload permanently reserves the full workload name in the publishing tenant.
 
 Capability matrix:
 
@@ -1695,7 +1744,8 @@ Capability matrix:
 | Workspace item and permissions | Workload/item manifests plus Fabric item APIs | Define the item type and test authorization | Does not imply every built-in integration | [Architecture](https://learn.microsoft.com/en-us/fabric/extensibility-toolkit/architecture) | 2.2, 6.1 |
 | OneLake Catalog | `oneLakeCatalogCategory` and separate `supportedInDatahubL1` flag | Select accurate categories and test both discovery surfaces | At least one category is required for catalog appearance. Maximum two categories | [Catalog configuration](https://github.com/MicrosoftDocs/fabric-docs/blob/5156dc524b5f03f820d4d6b55aa69caeded0cce5/docs/extensibility-toolkit/how-to-integrate-with-onelake-catalog.md#L15-L63) | 2.2, 6.3 |
 | Item definitions, Git, deployment | Human-readable definition parts | Define schema, serialization, compatibility, and migrations | Guidance says a reasonable number of files, up to five. It is not documented as an enforced API quota | [Definition structure and Git](https://github.com/MicrosoftDocs/fabric-docs/blob/ae59e7adae05c1a99d9c4a9505e382d774859bd0/docs/extensibility-toolkit/how-to-store-item-definition.md#L35-L60) | 2.2, 6.1, 6.2, 17 |
-| Jobs | `<JobScheduler>` plus publisher remote endpoint | Execute jobs and implement the selected status, cancel, retry, or detail paths | Fabric schedules and monitors. Execution stays with the publisher. Deduplication settings are not a numeric concurrency quota | [Remote jobs](https://github.com/MicrosoftDocs/fabric-docs/blob/bd2c3018e8ee6feb445c2868d83123641a58f946/docs/extensibility-toolkit/how-to-enable-remote-jobs.md#L27-L77) | 6.3 |
+| Notebook run | Fabric REST call for a notebook item | Check the target ID, permissions and destination, then track the run | The notebook owns the job. No remote scheduler declaration on the custom item | [Item jobs](https://learn.microsoft.com/en-us/rest/api/fabric/core/job-scheduler/run-on-demand-item-job) | 6.3 |
+| Custom remote job | `<JobScheduler>` plus publisher endpoint | Execute jobs and implement status, cancel, retry or detail paths | Fabric schedules and monitors. The publisher runs the job. Deduplication is not a concurrency quota | [Remote jobs](https://github.com/MicrosoftDocs/fabric-docs/blob/bd2c3018e8ee6feb445c2868d83123641a58f946/docs/extensibility-toolkit/how-to-enable-remote-jobs.md#L27-L77) | 6.3 |
 | Monitoring | Configured jobs plus optional `supportedInMonitoringHub`, `itemJobActionConfig`, handlers, and Recent Runs settings | Verify base listing, filters, actions, and Recent Runs separately | Configured jobs appear in Monitoring Hub. The extra integrations require their own declarations and handlers | [Monitoring and actions](https://github.com/MicrosoftDocs/fabric-docs/blob/bd2c3018e8ee6feb445c2868d83123641a58f946/docs/extensibility-toolkit/how-to-enable-remote-jobs.md#L169-L221), [Recent Runs](https://github.com/MicrosoftDocs/fabric-docs/blob/bd2c3018e8ee6feb445c2868d83123641a58f946/docs/extensibility-toolkit/how-to-enable-remote-jobs.md#L241-L271) | 6.3 |
 | Item lifecycle | Remote lifecycle declarations and endpoint | Handle create/update, soft delete, hard delete, and restore | Delete may lack a subject token and cannot be blocked. Enabling `OnDelete` also requires restore handling | [Lifecycle behavior](https://github.com/MicrosoftDocs/fabric-docs/blob/a7bd3bc889b21e925ab40fd9206cd6a7d89a49e3/docs/extensibility-toolkit/how-to-enable-remote-item-lifecycle.md#L59-L101), [restore requirement](https://github.com/MicrosoftDocs/fabric-docs/blob/a7bd3bc889b21e925ab40fd9206cd6a7d89a49e3/docs/extensibility-toolkit/how-to-enable-remote-item-lifecycle.md#L175-L197) | 6.3, 17 |
 | Remote backend/endpoints | Remote hosting configuration and Entra backend app | Implement `SubjectAndAppToken1.0`, operation authorization, availability, and support | Lifecycle REST contracts are published. Generic remote-endpoint material and official job-route samples remain inconsistent, so validate the target stage | [Remote authentication](https://learn.microsoft.com/en-us/fabric/extensibility-toolkit/authentication-remote), [incomplete endpoint specification](https://github.com/MicrosoftDocs/fabric-docs/blob/bd2c3018e8ee6feb445c2868d83123641a58f946/docs/extensibility-toolkit/how-to-enable-remote-endpoint.md#L31-L50) | 2.1, 4, 11 |
@@ -1703,20 +1753,23 @@ Capability matrix:
 
 ### Appendix B: Setup, development, package, and validator commands
 
-The command reference below uses the pinned toolkit and validator versions:
+These commands match the revisions in Appendix F. Run the `.ps1` files directly in PowerShell 7 from the indicated directories. Passing a Boolean across a new `pwsh` process can turn it into a string.
 
-| Task | Actor and prerequisite | Start directory | Command or action | Parameters to adapt | Expected output | Versioned source and status |
-|---|---|---|---|---|---|---|
-| Direct setup | Developer with Entra app and development-workspace rights | `scripts/Setup` | `pwsh ./SetupWorkload.ps1 -WorkloadName "Org.YourWorkload"` | `WorkloadName`, optional display name, frontend/backend app IDs, development workspace, Boolean `Force`, workload version | Environment and app configuration, then a package-build attempt | [Signature](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Setup/SetupWorkload.ps1#L39-L61). Source-inspected only. The [final handoff](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Setup/SetupWorkload.ps1#L287-L294) passes an unsupported `-Force` |
-| Compatibility setup | Same as direct setup | Repository root, following Microsoft Learn | `pwsh ./scripts/Setup/Setup.ps1` | Forwarded setup parameters | Same intended result as direct setup | [Wrapper](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Setup/Setup.ps1#L1-L32), [Learn command](https://github.com/MicrosoftDocs/fabric-docs/blob/5156dc524b5f03f820d4d6b55aa69caeded0cce5/docs/extensibility-toolkit/setup-guide.md#L17-L32). Same pinned build warning |
-| Create item type | Developer after setup | `scripts/Setup` | `pwsh ./CreateNewItem.ps1 -ItemName "Forecast" -srcItemName "HelloWorld"` | Required `ItemName`, optional `srcItemName` defaulting to `HelloWorld` | Copied item files, followed by manual wiring | [Signature](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Setup/CreateNewItem.ps1#L1-L20), [follow-up](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Setup/CreateNewItem.ps1#L157-L192) |
-| Serve local frontend | Developer with generated environment files | `scripts/Run` or repository root with the root-relative path | `pwsh ./StartDevServer.ps1` | No parameters | Local SPA, assets, and development manifest endpoints | [Signature](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Run/StartDevServer.ps1#L1-L20), [documented invocations](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/docs/Project_Setup.md#L49-L53). Source-inspected, not run |
-| Register local workload | Developer with personal Fabric Developer Mode | `scripts/Run` or repository root with the root-relative path, second terminal | `pwsh ./StartDevGateway.ps1` | Boolean `InteractiveLogin`, default `$true`. On Linux use `-InteractiveLogin $false` | Local workload registration pointing Fabric to Dev Server | [Signature](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Run/StartDevGateway.ps1#L1-L16), [platform branches](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Run/StartDevGateway.ps1#L33-L82). It always rebuilds the `dev` manifest |
-| Switch to remote hosting | Developer preparing remote endpoints | `scripts/Setup` or repository root with the root-relative path | `pwsh ./SwitchToRemoteHosting.ps1 ...` | `WorkloadRoot`, `BackendAppId`, `BackendAudience`, `BackendUrl`, `TenantId`, `EnableOneLakeLogging`, `BackendClientSecret`, switch `Force` | Remote hosting manifest, app, and environment changes | [Signature and examples](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Setup/SwitchToRemoteHosting.ps1#L43-L82). At this pin it updates `.env.dev` and `.env.test`, writes the backend secret to those local files, and migrates only `HelloWorldItem.xml`. Review and complete the changes before use |
-| Build manifest package | Release engineer | Repository root or any directory when using the root-relative path | `pwsh ./scripts/Build/BuildManifestPackage.ps1 -Environment prod -ValidateFiles $true` | Boolean `ValidateFiles`, default `$false`. `Environment`, default `dev`, with no `ValidateSet`. Use a matching environment file | Versioned `.nupkg` plus local XML/XSD findings | [Signature](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Build/BuildManifestPackage.ps1#L1-L14), [build logic](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Build/BuildManifestPackage.ps1#L41-L205). No `Force` parameter. Verify the artifact because native pack exit codes are not checked |
-| Validate publication | Publisher with Node.js 20 or later, Chrome/Chromium, Workload Hub access, and a workload published in the signed-in tenant | `fabric-extensibility-toolkit-validator/validator` | `npm install`, then `node ./index.js --workload-name "Contoso.MyWorkload" --workload-stage "Preview"` | Required workload name. Canonical stage `Preview` or `GeneralAvailability`. Optional `--print-testcases`, `--skipInteractiveTests`, `--skipPassedTests`, `--skipUpdates` | Automated and guided manual tests plus result files under `Results/<workload>/<stage>/<validation-id>/`. Not Microsoft approval | Validator tag `v2025.12.1`, commit [`78e17c3...`](https://github.com/microsoft/fabric-extensibility-toolkit-validator/commit/78e17c385ad182f4a293dcab02c2eaa50aa7b361), [CLI](https://github.com/microsoft/fabric-extensibility-toolkit-validator/blob/78e17c385ad182f4a293dcab02c2eaa50aa7b361/README.md#L39-L106). Source-inspected, not run |
+| Developer task and directory | Command | What to check |
+|---|---|---|
+| Configure the app and workspace in `scripts/Setup` | `./SetupWorkload.ps1 -WorkloadName "Org.YourWorkload"` | With app registration and development rights, check the generated environment, workspace and package. [Parameters](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Setup/SetupWorkload.ps1#L39-L61): `WorkloadName`, `WorkloadDisplayName`, `FrontendAppId`, `BackendAppId`, `DevWorkspaceId`, Boolean `Force`, `WorkloadVersion`. |
+| Alternative setup from the toolkit root | `./scripts/Setup/Setup.ps1` | The [compatibility wrapper](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Setup/Setup.ps1#L1-L32) forwards setup parameters. Run one setup path, not both. |
+| Copy an item in `scripts/Setup` | `./CreateNewItem.ps1 -ItemName Forecast -srcItemName HelloWorld` | `ItemName` is required. `srcItemName` [defaults to HelloWorld](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Setup/CreateNewItem.ps1#L1-L20). Check the icon and complete the registration in section 6.1. |
+| Serve the frontend in `scripts/Run` | `./StartDevServer.ps1` | Check that the [server](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Run/StartDevServer.ps1#L1-L20) serves the SPA, assets and local manifest endpoints with your generated environment. |
+| Register locally in `scripts/Run` (second terminal) | `./StartDevGateway.ps1` | The gateway [rebuilds the dev manifest](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Run/StartDevGateway.ps1#L1-L16). `InteractiveLogin` defaults to `$true`. On [Linux](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Run/StartDevGateway.ps1#L33-L82) use `-InteractiveLogin $false` and sign in with Azure CLI. |
 
-Package upload remains an Admin Portal action in current public documentation. Fabric Admin Workloads APIs automate listing and assignment of an already published workload, not package upload.
+The [last setup call](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Setup/SetupWorkload.ps1#L287-L294) passes `-Force` to a [build script](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Build/BuildManifestPackage.ps1#L1-L14) with no such parameter. With this simple `param` block PowerShell leaves the extra arguments in `$args`. They don't force a rebuild or prove setup failed. Inspect `build/Manifest/` instead.
+
+For remote hosting, review [SwitchToRemoteHosting.ps1](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Setup/SwitchToRemoteHosting.ps1#L43-L82) in `scripts/Setup` before running it. Its parameters are `WorkloadRoot`, `BackendAppId`, `BackendAudience`, `BackendUrl`, `TenantId`, `EnableOneLakeLogging`, `BackendClientSecret` and the `Force` switch. At this pin it writes a backend secret to `.env.dev` and `.env.test` and migrates only `HelloWorldItem.xml`. Keep those files local, exclude secrets from browser builds and review every other item yourself.
+
+For a release, run `./scripts/Build/BuildManifestPackage.ps1 -Environment prod -ValidateFiles $true` from the toolkit root. The defaults are `dev` and `$false`. Check the [selected files and validation output](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Build/BuildManifestPackage.ps1#L41-L205), verify both versions as in section 13, then upload on the Workloads page. The Admin APIs list workloads and manage assignments.
+
+For publishing validation, use Node.js 20 or later, Chrome or Chromium and a user who can access the published workload in the signed-in tenant. In `fabric-extensibility-toolkit-validator/validator`, run `npm install` and the command in section 13.1. Use `Preview` or `GeneralAvailability` as the [stage](https://github.com/microsoft/fabric-extensibility-toolkit-validator/blob/78e17c385ad182f4a293dcab02c2eaa50aa7b361/validator/orchestrators/validation_stage.js#L34-L47). The CLI also accepts `--print-testcases`, `--skipInteractiveTests`, `--skipPassedTests` and `--skipUpdates`. Keep the results from `Results/<workload>/<stage>/<validation-id>/` and record any skipped checks.
 
 ### Appendix C: AI guidance reference
 
@@ -1769,18 +1822,20 @@ Apply the same four gates to every agent-authored change:
 | `jobs.py`, section 6.3 | FastAPI background task | Long-running execution shape | Fabric remote-job contract, durable state, cancellation, scale |
 | `greengrid_saas.py`, section 9.2 | FastAPI, Pydantic, `auth.py` | Entra-protected publisher API | Tenant isolation, rate limits, threat model, operational controls |
 | `backend_identity.py`, section 11.2 | `azure-identity` | Managed identity for a supported target API | RBAC, resource scopes, environment policy |
-| `secrets.py`, section 12.2 | `azure-identity`, `azure-keyvault-secrets` | Server-side Key Vault access | Rotation, alerting, break-glass process |
+| `vault_client.py`, section 12.2 | `azure-identity`, `azure-keyvault-secrets` | Server-side Key Vault access | Rotation, alerting, break-glass process |
 | `telemetry.py`, section 12.2 | `azure-monitor-opentelemetry` | Correlated publisher telemetry | Sampling, retention, privacy, customer-facing monitoring |
-| `verify_version.py`, section 13.1 | Python standard library, release version env | Release tag and manifest concordance | Immutable artifacts and component compatibility record |
+| `verify_version.py`, section 13.1 | Python standard library, release tag and `.nupkg` | Checks the manifest and NuGet versions inside the archive | Artifact integrity and component compatibility record |
 | `migrate.py`, section 17.1 | Definition decoder/encoder | Definition schema migration | Backups, idempotency, failure recovery, compatibility tests |
 | Marketplace webhook, Appendix D | FastAPI, Marketplace token validation and fulfillment client | Subscription-event dispatch | Fulfillment v2, retries, idempotency, 24/7 operations |
 
 #### Marketplace webhook example
 
-This skeleton shows event dispatch only. A production implementation must validate the Marketplace token and implement fulfillment v2, retries, idempotency, entitlement state, and continuous operations.
+For a transactable offer, first check how the plan activates. In the standard flow the publisher resolves the purchase token, provisions the account and [activates the subscription](https://learn.microsoft.com/en-us/partner-center/marketplace-offers/pc-saas-fulfillment-subscription-api). With auto activation, Microsoft activates the plan at purchase and sends a `Subscribe` notification instead.
+
+The [webhook contract](https://learn.microsoft.com/en-us/partner-center/marketplace-offers/pc-saas-fulfillment-webhook) requires you to validate the caller and verify the operation with Microsoft before acting. This excerpt shows dispatch. The identity, [Get Operation](https://learn.microsoft.com/en-us/partner-center/marketplace-offers/pc-saas-fulfillment-operations-api) and storage helpers are application code you must supply.
 
 ```python
-# marketplace_webhook.py - react to Microsoft Marketplace SaaS subscription events.
+# marketplace_webhook.py: dispatch only
 from fastapi import FastAPI, Header, HTTPException, Request
 
 app = FastAPI()
@@ -1793,16 +1848,15 @@ async def webhook(
     if not validate_marketplace_token(authorization):
         raise HTTPException(401, "Invalid Marketplace token")
     event = await request.json()
-    action = event.get("action")
-    sub_id = event.get("subscriptionId")
-    if action == "Subscribe":
-        grant_access(sub_id, event["planId"])
-    elif action in ("Unsubscribe", "Suspend"):
-        revoke_access(sub_id)
-    elif action == "ChangePlan":
-        update_plan(sub_id, event["planId"])
+    operation = await get_operation(event["subscriptionId"], event["id"])
+    if not matches_offer_and_operation(event, operation):
+        raise HTTPException(400, "Unexpected Marketplace operation")
+    # Persist once per subscription and operation ID, even on redelivery.
+    await record_for_fulfillment(operation)
     return {"status": "accepted"}
 ```
+
+HTTP 200 acknowledges receipt. It doesn't complete a plan or quantity change. The webhook table gives `ChangePlan` and `ChangeQuantity` a ten-second response window before automatic acceptance. Handle the Operations API response within that window, not on a slow batch queue. Reconcile `Suspend`, `Reinstate`, `Renew` and `Unsubscribe` against subscription state. A suspension can be reversed; don't delete customer data on receipt.
 
 ### Appendix E: Release and compliance checklist, diagnostics quick reference
 
@@ -1819,7 +1873,7 @@ Release sign-off:
 | Package limits and support/privacy/terms/certification/license links pass | Release owner | Package report and link check | [ ] |
 | Package version matches the release source and local XML/XSD checks pass | Release engineering | Version check, logs, artifact hash | [ ] |
 | Item behavior passes in Fabric | Engineering / QA | Create, open, save, error, and migration test record | [ ] |
-| Target stage passes the separate publishing validator | Publisher | Validator report and finding disposition | [ ] |
+| Public Preview or GA submission passes the separate publishing validator | Publisher | Validator report and resolution of findings | [ ] |
 | Activation, assignment, consent, monitoring, support, and recovery are exercised | Operations / publisher | Runbooks and exercise records | [ ] |
 
 Diagnostics quick reference:
@@ -1828,7 +1882,8 @@ Diagnostics quick reference:
 |---|---|---|---|---|
 | Workload does not appear | Tenant setting, capacity, assignment, registration, Dev Gateway | Check published/assigned state separately from local registration | One missing state identifies the administration boundary | Correct that state, then reload the discovery surface |
 | Blank iframe | Local Network Access, DNS/TLS, CSP, route, asset load, JavaScript failure | Inspect iframe request and browser console | Failed network request or first runtime error identifies the next boundary | Fix network/policy first, then route or code |
-| 401 from publisher API | Missing bearer token, signature, issuer, version, audience, scope, resource authorization | Log the failed validation category without token contents | Authentication failure is separated from a later authorization denial | Correct token contract or resource policy |
+| 401 from publisher API | Missing bearer or invalid signature, issuer, version, audience or expiry | Log the failed category without token contents | The request fails authentication | Check the target API and token contract |
+| 403 from publisher API | Missing delegated scope or denied access to this item | Check the granted scope and the user's resource permissions separately | Caller authenticated, operation denied | Request the necessary consent or correct the item policy |
 | 401 from Fabric or OneLake | Token requested for the wrong resource, missing scope, failed OBO | Compare token audience/scopes with the called endpoint | Audience mismatch or downstream denial becomes visible | Request the correct resource token or fix permissions |
 | Item shows no data | Valid empty response, failed request, stale component state, wrong source item/path | Inspect HTTP status/body and UI state transition | Distinguishes empty data from transport or rendering failure | Follow data, authorization, or UI branch |
 | Job never starts | Missing scheduler declaration, endpoint resolution, remote authentication, queue failure | Check whether Fabric called the publisher endpoint | Callback absent points to manifest or endpoint. Callback present points to service | Continue at the identified side |
@@ -1844,11 +1899,13 @@ Diagnostics quick reference:
 | Toolkit repository | `microsoft/fabric-extensibility-toolkit` |
 | Pinned commit | [`dacab1b391d03010ba61a0446126d05515c487f0`](https://github.com/microsoft/fabric-extensibility-toolkit/commit/dacab1b391d03010ba61a0446126d05515c487f0) |
 | Latest observed tag | `v2026.03` at commit [`fbdc891e83d14fbfefd4f7e7e27194fd97f153ed`](https://github.com/microsoft/fabric-extensibility-toolkit/commit/fbdc891e83d14fbfefd4f7e7e27194fd97f153ed), five commits behind the implementation pin |
-| Frontend SDK declaration | `@ms-fabric/workload-client` range `^3.1.1`. No lockfile proves the resolved version |
+| Frontend SDK | The starter [declares `^3.1.1`](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/Workload/package.json#L5-L20) without a lockfile. This edition checks the client examples against 3.1.1, the version [pinned by FabricPRA](https://github.com/fredgis/FabricPRA/blob/65d7cf06d07796aa7f699e3ab19a4bddee9d7a3a/Workload/Frontend/package.json#L21). |
+| Recovery plan | [FabricPRA at `65d7cf0`](https://github.com/fredgis/FabricPRA/tree/65d7cf06d07796aa7f699e3ab19a4bddee9d7a3a): item manifests, definition round trip, separate Fabric and Storage scopes, notebook runs and schedules. |
+| GreenGrid | [Demo at `f55cf2b`](https://github.com/fredgis/FY27FabricMotion/tree/f55cf2b03b44f48d08f62cff6db69d8f26742c8d/src/workloadsdc): the [TypeScript server](https://github.com/fredgis/FY27FabricMotion/blob/f55cf2b03b44f48d08f62cff6db69d8f26742c8d/src/workloadsdc/saas/server.ts) and [score calculation](https://github.com/fredgis/FY27FabricMotion/blob/f55cf2b03b44f48d08f62cff6db69d8f26742c8d/src/workloadsdc/src/services/green-score.ts) provide the comparison for section 9. The Python API is an adaptation. |
 | Publishing validator | Tag `v2025.12.1`, commit [`78e17c385ad182f4a293dcab02c2eaa50aa7b361`](https://github.com/microsoft/fabric-extensibility-toolkit-validator/commit/78e17c385ad182f4a293dcab02c2eaa50aa7b361). Source-inspected, not run |
-| Technical verification | September 17, 2026 |
-| Editorial revision | September 17, 2026 |
-| Scope checked | Primary documentation, repository structure and types, Markdown structure, static snippet checks, Mermaid rendering, HTML generation, and PDF generation |
+| Technical verification | December 23, 2026: toolkit and validator revisions, SDK contracts, sample implementations, setup, packaging and publishing guidance. Earlier source comparisons retain their dates below. |
+| Editorial revision | December 23, 2026 |
+| Scope checked | Source inspection, local examples, Markdown structure, links, diagrams, HTML and PDF. The [review log](https://github.com/fredgis/BookWorkload/blob/main/Building%20Production-Ready%20Workloads%20for%20Microsoft%20Fabric%20-%20Rework%20Log.md) separates those checks from live deployment. |
 | Scope not executed | Fabric tenant setup, remote endpoint calls, package upload, publishing validator, consent or assignment, and Marketplace fulfillment |
 
 #### Provenance register
@@ -1862,13 +1919,13 @@ Diagnostics quick reference:
 | Remote hosting exists in the tagged toolkit, while general publishing text remains narrower | Hosting and publication | [v2026.03 release notes](https://github.com/microsoft/fabric-extensibility-toolkit/blob/fbdc891e83d14fbfefd4f7e7e27194fd97f153ed/docs/ReleaseNotes/2026/v2026.03.md#L3-L16), [general requirements](https://github.com/MicrosoftDocs/fabric-docs/blob/5156dc524b5f03f820d4d6b55aa69caeded0cce5/docs/extensibility-toolkit/publishing-requirements-general.md#L113-L122) | Tag `v2026.03`, checked Sep. 17, 2026 | First-party inconsistency | Describe the current architecture and require target-stage confirmation before a publication promise |
 | The package contains manifest material under `BE` and `FE`, not the hosted application binaries | Package output | [Manifest overview](https://learn.microsoft.com/en-us/fabric/extensibility-toolkit/manifest-overview) | Checked Sep. 17, 2026 | Established | Show source and built-package trees separately |
 | An item definition is control-plane state, separate from business data | Item persistence and ALM | [Store an item definition](https://learn.microsoft.com/en-us/fabric/extensibility-toolkit/how-to-store-item-definition) | Checked Sep. 17, 2026 | Established | Keep compact text parts in the definition and place business data in OneLake or an explicit publisher store |
-| Current setup uses `SetupWorkload.ps1`. `Setup.ps1` is a compatibility wrapper | Local setup | [Setup wrapper](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Setup/Setup.ps1#L1-L32), [implementation signature](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Setup/SetupWorkload.ps1#L39-L61), [invalid final handoff](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Setup/SetupWorkload.ps1#L287-L294) | Commit `dacab1b...` | Source contract established, execution status qualified | Record the working directory and parameters. Do not call the pinned path execution-verified |
+| `SetupWorkload.ps1` configures development. `Setup.ps1` is a compatibility wrapper | Local setup | [Wrapper](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Setup/Setup.ps1#L1-L32), [parameters](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Setup/SetupWorkload.ps1#L39-L61), [final build call](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Setup/SetupWorkload.ps1#L287-L294) | Commit `dacab1b...` | Source inspection only | Use one setup path. Check the generated environment and package separately. |
 | Selected tenants, Preview, and GA are distinct distribution stages | Distribution and naming | [Publishing overview](https://learn.microsoft.com/en-us/fabric/extensibility-toolkit/publishing-overview) | Checked Sep. 17, 2026 | Current platform behavior | Keep actor, prerequisite, validation, and result separate for each stage |
-| Public pages give three different trial answers | Public publication | [Optional for both stages](https://github.com/MicrosoftDocs/fabric-docs/blob/bd2c3018e8ee6feb445c2868d83123641a58f946/docs/extensibility-toolkit/publishing-requirements-item.md#L936-L944), [required for both](https://github.com/MicrosoftDocs/fabric-docs/blob/fb19ffac3f53b90a7da31cebb045bfe066e05ff9/docs/workload-development-kit/publish-workload-requirements.md#L31-L38), [optional then required](https://github.com/MicrosoftDocs/fabric-docs/blob/fb19ffac3f53b90a7da31cebb045bfe066e05ff9/docs/workload-development-kit/publish-workload-requirements.md#L65-L73) | Checked Sep. 17, 2026 | First-party inconsistency | Do not invent a universal rule. Confirm against the active validator and publishing team |
+| Trial requirements depend on what is being evaluated | Public publication | [Item sample or trial](https://github.com/MicrosoftDocs/fabric-docs/blob/bd2c3018e8ee6feb445c2868d83123641a58f946/docs/extensibility-toolkit/publishing-requirements-item.md#L936-L944), [legacy workload trial](https://github.com/MicrosoftDocs/fabric-docs/blob/fb19ffac3f53b90a7da31cebb045bfe066e05ff9/docs/workload-development-kit/publish-workload-requirements.md#L31-L38), [legacy trial UX](https://github.com/MicrosoftDocs/fabric-docs/blob/fb19ffac3f53b90a7da31cebb045bfe066e05ff9/docs/workload-development-kit/publish-workload-requirements.md#L65-L73) | Reviewed Dec. 23, 2026 | Different scopes | Check the workload offer, trial UX and item sample separately. Ask the publishing team which checks apply to the stage. |
 | Publishing self-validation uses the separate validator repository | Publication evidence | [Validator README](https://github.com/microsoft/fabric-extensibility-toolkit-validator/blob/78e17c385ad182f4a293dcab02c2eaa50aa7b361/README.md#L39-L106), [CLI options](https://github.com/microsoft/fabric-extensibility-toolkit-validator/blob/78e17c385ad182f4a293dcab02c2eaa50aa7b361/validator/index.js#L41-L82) | Tag `v2025.12.1` | Source contract established, execution not performed | Use canonical `Preview` or `GeneralAvailability` and retain the generated evidence. Do not present self-validation as Microsoft approval |
-| Public Admin Workloads APIs list and assign but do not document package upload | Release automation | [Admin Workloads API](https://learn.microsoft.com/en-us/rest/api/fabric/admin/workloads) | Checked Sep. 17, 2026 | Current public API surface | Keep package upload as a documented Admin Portal step |
+| Public Admin Workloads APIs list and assign but do not document package upload | Release automation | [Admin Workloads API](https://learn.microsoft.com/en-us/rest/api/fabric/admin/workloads), [upload tutorial](https://learn.microsoft.com/en-us/fabric/extensibility-toolkit/tutorial-publish-workload) | Checked Dec. 23, 2026 | Documented operations | Upload on the Workloads page under OneLake catalog > Govern > Configurations |
 
-#### Documented first-party contradictions
+#### Differences between first-party sources
 
 | Conflict | Exact evidence | Practical decision |
 |---|---|---|
@@ -1877,7 +1934,7 @@ Diagnostics quick reference:
 | One remote-auth sample reads `ms-client-tenant-id`, while lifecycle docs, REST contracts, and toolkit code use `x-ms-client-tenant-id` | [Remote sample](https://github.com/MicrosoftDocs/fabric-docs/blob/bd2c3018e8ee6feb445c2868d83123641a58f946/docs/extensibility-toolkit/authentication-remote.md#L284-L289), [lifecycle contract](https://github.com/MicrosoftDocs/fabric-docs/blob/a7bd3bc889b21e925ab40fd9206cd6a7d89a49e3/docs/extensibility-toolkit/how-to-enable-remote-item-lifecycle.md#L114-L125), [toolkit code](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Setup/remote/authentication.js#L267-L274) | Use `x-ms-client-tenant-id` |
 | Remote guidance allows operations without a subject token, while pinned job handlers use authentication that requires one by default | [Absence cases](https://github.com/MicrosoftDocs/fabric-docs/blob/bd2c3018e8ee6feb445c2868d83123641a58f946/docs/extensibility-toolkit/authentication-remote.md#L41-L47), [pinned default](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Setup/remote/authentication.js#L205-L218) | Define explicit app-only authorization for operations that legitimately lack user context |
 | Official repositories expose different job route shapes | [Toolkit routes](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Setup/remote/jobsApi.js#L19-L35), [Python sample create route](https://github.com/microsoft/Microsoft-Fabric-workload-development-sample/blob/bfb75b15fbd0caf492163fb3f8bf711689a7dbad/Backend/python/src/fabric_api/apis/jobs_api.py#L85-L111) | Treat the exact job URL contract as unresolved and confirm it for the target stage |
-| Setup guidance points to a wrapper, the pinned repository prefers the implementation, and that implementation calls an unsupported build parameter | [Learn setup](https://github.com/MicrosoftDocs/fabric-docs/blob/5156dc524b5f03f820d4d6b55aa69caeded0cce5/docs/extensibility-toolkit/setup-guide.md#L17-L32), [wrapper](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Setup/Setup.ps1#L1-L32), [invalid handoff](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Setup/SetupWorkload.ps1#L287-L294) | Mark the commands source-inspected and recheck upstream before execution |
+| The setup script passes `-Force` but the build script doesn't declare it | [Setup call](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Setup/SetupWorkload.ps1#L287-L294), [build parameters](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Build/BuildManifestPackage.ps1#L1-L14) | Don't depend on that argument. Verify the `.nupkg` as described in Appendix B. |
 | Validator README says Node.js 14 or later, while its locked Commander dependency requires Node.js 20 or later | [README prerequisite](https://github.com/microsoft/fabric-extensibility-toolkit-validator/blob/78e17c385ad182f4a293dcab02c2eaa50aa7b361/README.md#L15-L23), [locked engine](https://github.com/microsoft/fabric-extensibility-toolkit-validator/blob/78e17c385ad182f4a293dcab02c2eaa50aa7b361/validator/package-lock.json#L1090-L1097) | Use Node.js 20 or later for the pinned validator |
 | Fabric publishing text overstates verified publisher status compared with the owning Entra definition | [Fabric statement](https://github.com/MicrosoftDocs/fabric-docs/blob/e03d8d938bcc3db2d9d92c803cf43fb14431b9a9/docs/extensibility-toolkit/publishing-requirements-overview.md#L33-L42), [Entra definition](https://github.com/MicrosoftDocs/entra-docs/blob/a4be4ac419c4e857b1c4de7dee22c9f7e0c750f9/docs/identity-platform/publisher-verification-overview.md#L77-L83) | Treat publisher verification as organizational identity, not security or compliance certification |
 | Legacy and split Preview/GA requirement matrices disagree on ALM, Private Links, Data Hub, labels, and Monitoring Hub | [Legacy matrix](https://github.com/MicrosoftDocs/fabric-docs/blob/fb19ffac3f53b90a7da31cebb045bfe066e05ff9/docs/workload-development-kit/publish-workload-requirements.md#L104-L112), [split workload matrix](https://github.com/MicrosoftDocs/fabric-docs/blob/5e656ad02e4f1c7ed83363f727785c1b4a08522c/docs/extensibility-toolkit/publishing-requirements-workload.md#L1472-L1480), [split item matrix](https://github.com/MicrosoftDocs/fabric-docs/blob/bd2c3018e8ee6feb445c2868d83123641a58f946/docs/extensibility-toolkit/publishing-requirements-item.md#L902-L910) | Do not synthesize a universal matrix. Confirm the active validator and publishing-team rule for the target stage |
@@ -1896,7 +1953,7 @@ Diagnostics quick reference:
 | OBO | Backend exchange of a subject token for a token targeting another resource |
 | Application token | Token representing a backend application or managed identity rather than a user |
 | `Fabric.Extend` | Permission required for the workload integration flow |
-| Workload Hub | Fabric discovery, consent, installation, and assignment surface |
+| Workload Hub | Where Fabric users discover available workloads. The Workloads page in OneLake catalog provides administrative controls. |
 | Microsoft Marketplace | SaaS listing, licensing, and commercial surface used by public publishing |
 | `ActivityId` / `RequestId` | Correlation identifiers available on documented Fabric paths and propagated by the publisher where present |
 
@@ -1934,23 +1991,26 @@ Commerce:
 
 #### Maintenance rule
 
-- Revalidate the toolkit commit/tag, SDK package, manifest schemas, setup/build scripts, tenant settings, publishing requirements, validator, and Marketplace rules whenever any of those dependencies changes.
-- Record the **editorial modification date** separately from the **technical verification date**.
-- State whether a claim was checked through documentation, source inspection, compilation, rendering, a local test, a Fabric tenant test, or an official publishing review.
-- Treat an unresolved first-party discrepancy as a localized open question with a practical constraint, not as permission to choose the more convenient rule.
+When a dependency or publishing rule changes, recheck the affected example. Date technical checks separately from edits. Say what you read, compiled or ran, and in which environment. If Microsoft sources disagree, name the open question and the decision that depends on it.
 
 ### Appendix G: Quick reference
 
-A scannable summary of the manuscript.
-
-Core commands (details and caveats are in Appendix B):
+From the toolkit root in PowerShell 7, run each command at the indicated stage. Use separate terminals for the two running processes. See Appendix B for prerequisites.
 
 ```powershell
-pwsh ./scripts/Setup/SetupWorkload.ps1 -WorkloadName "Org.YourWorkload"
-pwsh ./scripts/Setup/CreateNewItem.ps1 -ItemName "Forecast" -srcItemName "HelloWorld"
-pwsh ./scripts/Run/StartDevServer.ps1
-pwsh ./scripts/Run/StartDevGateway.ps1
-pwsh ./scripts/Build/BuildManifestPackage.ps1 `
+Push-Location scripts/Setup
+./SetupWorkload.ps1 -WorkloadName "Org.YourWorkload"
+Pop-Location
+
+# Terminal 1 and terminal 2, respectively
+./scripts/Run/StartDevServer.ps1
+./scripts/Run/StartDevGateway.ps1
+
+# After Hello World opens, create and wire the new type (section 6.1).
+./scripts/Setup/CreateNewItem.ps1 -ItemName Forecast -srcItemName HelloWorld
+
+# Release build with Workload/.env.prod configured
+./scripts/Build/BuildManifestPackage.ps1 `
   -Environment prod `
   -ValidateFiles $true
 ```
@@ -1968,12 +2028,12 @@ The manifest package:
 
 The identity split. Use a delegated frontend token for its requested resource. Use backend OBO when the service must exchange the subject token for another resource. Use a backend application credential for the documented remote flows that require it, stored and rotated server-side. Use managed identity for supported publisher service calls.
 
-Developer mode to production, the swaps:
+Moving to production:
 
 | Development | Production |
 |-------------|------------|
 | Dev Gateway from localhost | frontend hosted under a verified domain |
-| developer-mode dev instance | `.nupkg` uploaded, activated, and assigned |
+| local registration | `.nupkg` uploaded, activated, and assigned |
 | development app configuration | production frontend and backend app registrations |
 | local developer identity | delegated user, backend application, and managed-identity flows |
 | local manifest build | package build with XML/XSD checks plus publishing validation |
@@ -1982,4 +2042,4 @@ Diagnostics use observations, not symptom shortcuts. For a 401, separate authent
 
 The naming fork. `Org.[Name]` is for the publishing tenant. `[Publisher].[Workload]` supports selected tenants, Preview, and GA. Public stages require the Fabric publishing review and a Microsoft Marketplace SaaS offer.
 
-The four movements. Understand the business and technical model, develop it by hand and with repository-guided assistance, take it to production, then distribute it through tenant assignment, Workload Hub, and Microsoft Marketplace.
+Before handing the release to a customer, disconnect Dev Gateway. Have a user open an existing item, save a change and run it with their own permissions.

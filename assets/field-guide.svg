@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 340" width="1280" height="340"
+     role="img" aria-labelledby="title description">
+  <title id="title">Building Production-Ready Workloads for Microsoft Fabric</title>
+  <desc id="description">A field guide to the Extensibility Toolkit. An open book has four layers, one for each part of the guide.</desc>
+  <rect width="1280" height="340" fill="#081e38"/>
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif" fill="#fff">
+    <text x="60" y="122" font-size="56" font-weight="300" textLength="656" lengthAdjust="spacingAndGlyphs">Building Production-Ready</text>
+    <text x="58" y="192" font-size="55" font-weight="700" textLength="803" lengthAdjust="spacingAndGlyphs">Workloads for Microsoft Fabric</text>
+    <text x="62" y="258" font-size="29" fill="#b4dafa">A field guide to the Extensibility Toolkit</text>
+  </g>
+  <g transform="translate(1074 170)">
+    <defs>
+      <path id="spread" d="M-152 -67 Q-67 -76 0 -27 Q67 -76 152 -67 V58 Q68 49 0 98 Q-68 49 -152 58 Z"/>
+    </defs>
+    <g stroke="#081e38" stroke-width="4" stroke-linejoin="round">
+      <use href="#spread" y="27" fill="#a68ae8"/>
+      <use href="#spread" y="11" fill="#f3a156"/>
+      <use href="#spread" y="-5" fill="#52c6a4"/>
+      <use href="#spread" y="-21" fill="#509ef0"/>
+      <path d="M0 -48 Q-51 -105 -136 -105 V20 Q-52 20 0 77" fill="#e6f2ff"/>
+      <path d="M0 -48 Q51 -105 136 -105 V20 Q52 20 0 77 Z" fill="#bcdcff"/>
+      <path d="M0 -48 Q36 -105 104 -130 V-6 Q41 16 0 77 Z" fill="#fff"/>
+    </g>
+    <path d="M-103 -103 Q-89 -101 -76 -96 V-23 L-90 -37 -103 -29 Z" fill="#135da7"/>
+  </g>
+</svg>

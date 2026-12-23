@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="An independent field guide to building, operating and distributing custom workspace items with the Microsoft Fabric Extensibility Toolkit.">
+<title>$title</title>
+<style>
+$css
+</style>
+</head>
+<body>
+<div class="tabs" hidden>
+  <div role="tablist" aria-label="Document view">
+    <button id="tab-manuscript" type="button" role="tab" aria-controls="panel-manuscript">Guide</button>
+    <button id="tab-outline" type="button" role="tab" aria-controls="panel-outline">Outline</button>
+    <span>$edition</span>
+  </div>
+</div>
+<main>
+  <section class="cover">
+    <div class="series">Microsoft Fabric · Production workloads</div>
+    <h1>Building <strong>Production-Ready<br>Workloads</strong> for Microsoft Fabric</h1>
+    <p>$subtitle.</p>
+    <ol>
+      <li class="part-1"><b>01</b>Understand</li>
+      <li class="part-2"><b>02</b>Develop</li>
+      <li class="part-3"><b>03</b>Production</li>
+      <li class="part-4"><b>04</b>Distribute</li>
+    </ol>
+    <footer>
+      <div><b>Field guide</b><br>For ISVs, software developers and architects</div>
+      <div><b>$edition</b><br><a href="https://github.com/fredgis/BookWorkload">github.com/fredgis/BookWorkload</a></div>
+    </footer>
+  </section>
+$guide
+$outline
+</main>
+<script>
+const tabs = [...document.querySelectorAll('[role=tab]')];
+const panels = tabs.map(tab => document.getElementById(tab.getAttribute('aria-controls')));
+const aliases = {
+  'f-151-admin-portal-upload-activation-and-assignment': 'f-151-upload-activation-and-assignment',
+  'f-documented-first-party-contradictions': 'f-differences-between-first-party-sources',
+  'o-how-the-chapter-is-organized': 'o-choose-your-path',
+  'o-the-worked-illustration': 'o-9-illustration-greengrid',
+  'o-indicative-page-budget': 'o-choose-your-path'
+};
+
+function selectTab(index) {
+  tabs.forEach((tab, i) => {
+    tab.setAttribute('aria-selected', String(i === index));
+    tab.tabIndex = i === index ? 0 : -1;
+    panels[i].hidden = i !== index;
+  });
+}
+
+function followLink() {
+  const id = location.hash.slice(1);
+  const target = document.getElementById(aliases[id] || id);
+  const index = panels.findIndex(panel => panel.contains(target));
+  selectTab(index < 0 ? 0 : index);
+  if (target) target.scrollIntoView();
+}
+
+function openPanel(index) {
+  selectTab(index);
+  history.replaceState(null, '', '#' + panels[index].id);
+  window.scrollTo(0, 0);
+  tabs[index].focus();
+}
+
+tabs.forEach((tab, i) => {
+  tab.addEventListener('click', () => openPanel(i));
+  tab.addEventListener('keydown', event => {
+    const next = {ArrowRight: (i + 1) % tabs.length, ArrowLeft: (i + tabs.length - 1) % tabs.length,
+                  Home: 0, End: tabs.length - 1}[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    openPanel(next);
+  });
+});
+document.querySelector('.tabs').hidden = false;
+window.addEventListener('hashchange', followLink);
+followLink();
+</script>
+</body>
+</html>

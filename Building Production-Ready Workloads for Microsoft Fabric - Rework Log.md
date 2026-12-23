@@ -1,5 +1,41 @@
 # Building Production-Ready Workloads for Microsoft Fabric
 
+## December 23, 2026 review
+
+This review covers the full guide, including GreenGrid, the outline and all seven appendices. The baseline is the [September manuscript](https://github.com/fredgis/BookWorkload/tree/2e38fe2159ec4ded907634021081f7bf1ac926be). The earlier release record below describes that edition only.
+
+### Findings and corrections
+
+| Sections | Finding | How to verify the correction |
+|---|---|---|
+| 0, 5, 6.1, B | The setup success message precedes the build. The package script doesn't declare the extra `-Force` argument. The starter icon uses `_Icon` where the generator looks for `-icon`. | Compare [setup](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Setup/SetupWorkload.ps1#L267-L294) with [build parameters](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/scripts/Build/BuildManifestPackage.ps1#L1-L14). Check `ITEM_NAMES`, `/ForecastItem-editor` and the packaged icon against the JSON. |
+| 1 to 3, 6.3, 13, A | A custom editor can submit a job on a notebook. The earlier explanation covered publisher callbacks but left out this common arrangement. | [FabricPRA](https://github.com/fredgis/FabricPRA/tree/65d7cf06d07796aa7f699e3ab19a4bddee9d7a3a) declares `FERemote`. Its [run and schedule calls](https://github.com/fredgis/FabricPRA/blob/65d7cf06d07796aa7f699e3ab19a4bddee9d7a3a/Workload/Frontend/src/clients/FabricGateway.ts#L446-L462) identify the notebook. A 202 acknowledges submission, not completion. |
+| 4, 6.1, 6.2, 8, 9.3 | The Forecast save used positional arguments. GreenGrid interpolated an entire token result. A missing header could produce FastAPI's validation error instead of 401. | The [SDK declarations](https://cdn.jsdelivr.net/npm/@ms-fabric/workload-client@3.1.1/src/workload-client.d.ts) require one update object. [FabricPRA's writer](https://github.com/fredgis/FabricPRA/blob/65d7cf06d07796aa7f699e3ab19a4bddee9d7a3a/Workload/Frontend/src/clients/FabricGateway.ts#L220-L254) keeps unrelated parts. Each request uses the bearer string for its resource. |
+| 9, 12 | The figures came from the demo renderer, not a tenant run. The repository's service uses TypeScript and a demo key, while the guide teaches a Python adaptation with delegated authentication. | Compare the [renderer](https://github.com/fredgis/FY27FabricMotion/tree/f55cf2b03b44f48d08f62cff6db69d8f26742c8d/src/workloadsdc/demo) and [service](https://github.com/fredgis/FY27FabricMotion/blob/f55cf2b03b44f48d08f62cff6db69d8f26742c8d/src/workloadsdc/saas/server.ts). Both image blobs match the original captures. The five input fields sent to the publisher are listed explicitly. |
+| 10 to 14, 17, E | The CI check compared a tag with an unexpanded template. Reverting a package alone doesn't revert a hosted editor or a migrated item. | The [source manifest](https://github.com/microsoft/fabric-extensibility-toolkit/blob/dacab1b391d03010ba61a0446126d05515c487f0/Workload/Manifest/WorkloadManifest.xml#L1-L4) contains a placeholder. The example checks both versions inside the built archive and rejects unknown item schemas on migration. |
+| 15 to 18, D, F, G | The portal path changed. Upload, activation, consent, assignment and paid entitlement have separate effects. A trial for an item isn't the same requirement as a trial for a workload. | See the [tenant tutorial](https://learn.microsoft.com/en-us/fabric/extensibility-toolkit/tutorial-publish-workload), [webhook contract](https://learn.microsoft.com/en-us/partner-center/marketplace-offers/pc-saas-fulfillment-webhook) and the dated source comparisons in Appendix F. |
+
+### Editorial and publication changes
+
+The recovery plan now opens and closes the guide. The AI chapter asks for a specific change to Forecast and shows how to check the result. The outline explains what each chapter covers instead of giving instructions to a future author. The README links directly to the relevant chapters, contribution instructions and reuse terms.
+
+The new banner uses the navy cover, with four leaves for the four parts. The web and print editions retain the section colors, Segoe UI headings and Consolas examples. Darker diagram fills keep white labels readable. The [build instructions](CONTRIBUTING.md) cover both HTML files and the PDF.
+
+### What ran locally
+
+| Check | Result |
+|---|---|
+| Markdown and citations | Checked heading levels, local paths and fragments, 102 distinct external URLs and the line ranges on pinned source links. |
+| Client | Compiled five TypeScript excerpts against the published 3.1.1 declarations. Transpiled five TSX excerpts without claiming a full React build. With test doubles, checked the request audiences and headers, outbound fields, repeated saves, preservation of `.platform` and UTF-8, and rejection of duplicate parts. |
+| Python | Compiled all 15 excerpts. Reproduced site scores of 80, 74, 71, 56 and 19 (mean 60). Exercised the local health endpoint, CORS and a missing bearer. Used simulated claims for scope, tenant and request validation. Checked worker status and migration of older definitions. |
+| Build examples | Parsed PowerShell, Bash, XML, JSON and YAML, and compiled the Bicep excerpt. The version checker accepted a matching fixture and rejected missing, duplicate, unresolved and mismatched packages. These were test archives, not a toolkit build. |
+| Reader | Both HTML files are identical. Checked the seven diagrams in both views, two illustrations, offline navigation, keyboard controls, history and chapter links at desktop and phone widths, including 320 pixels with 200% text. |
+| PDF | Rendered all 52 A4 pages. Matched 84 bookmark titles and destinations to their headings. Checked 75 distinct internal destinations and 125 distinct external links, including source fragments. |
+
+No live tenant, Entra token exchange, notebook execution, publication, Microsoft validator run or Marketplace transaction formed part of this review. Remote hosting eligibility, packaged locale files and trial requirements still merit confirmation for the target publishing stage.
+
+---
+
 ## V1.0.0 rework log
 
 **Editorial review date:** September 17, 2026  
