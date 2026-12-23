@@ -15,7 +15,8 @@ class GuideLinks(TestCase):
                 "[Old](https://fredgis.github.io/BookWorkload/#f-old)\n\n"
                 "[Guide](guide.md)\n"
             )
-            errors, _ = check_local(root)
-            self.assertEqual(len(errors), 2)
+            (root / "work").mkdir()
+            errors, _ = check_local(root / "work" / "..")
+            self.assertEqual(len(errors), 2, errors)
             self.assertIn("#f-old", " ".join(errors))
             self.assertIn("guide.md", " ".join(errors))

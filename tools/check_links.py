@@ -23,6 +23,7 @@ def read_document(path):
 
 
 def check_local(root):
+    root = root.resolve()
     docs = {
         path: read_document(path)
         for path in [
