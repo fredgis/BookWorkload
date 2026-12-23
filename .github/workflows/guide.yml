@@ -12,7 +12,9 @@ permissions:
 jobs:
   publication:
     name: Rebuild and check the guide
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: '1'
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -24,20 +26,26 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22'
-      - uses: pandoc/actions/setup@86321b6dd4675f5014c611e05088e10d4939e09e # v1
-        with:
-          version: '3.15'
+      - name: Install Pandoc 3.15
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'pandoc.zip'
+          Invoke-WebRequest 'https://github.com/jgm/pandoc/releases/download/3.15/pandoc-3.15-windows-x86_64.zip' -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne 'e2a4ef90759932b574f4e4afcf624b7f8b9b14cbba8744e86266a9096d351247') {
+            throw 'Pandoc archive checksum mismatch'
+          }
+          Expand-Archive -LiteralPath $zip -DestinationPath $env:RUNNER_TEMP
+          Join-Path $env:RUNNER_TEMP 'pandoc-3.15' | Out-File -FilePath $env:GITHUB_PATH -Append
       - name: Install the print and diagram tools
         run: |
           python -m pip install -r tools/requirements.txt
-          python -m playwright install --with-deps chromium
+          python -m playwright install chromium
           npm install --global --ignore-scripts @mermaid-js/mermaid-cli@11.16.0
       - name: Rebuild offline HTML and PDF, then check the committed edition
         run: python tools/build.py --check
       - name: Check source links, reader anchors and public references
         run: |
-          python -m unittest discover -s tools -v
-          python tools/check_links.py --external
+          python -m unittest discover -s tools -v && python tools/check_links.py --external
 
   greengrid:
     name: Test GreenGrid and render the sample
